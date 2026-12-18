@@ -79,7 +79,18 @@ Other folder-spacing, full-glass and native-dock resolvers use instruction-shape
 
 ## Build and test results
 
-Build status: GitHub Actions run 50378150626 passed testDebugUnitTest and assembleDebug and uploaded an ARM64 debug APK. Run 50379305818 caught a missing Context argument in the additional current-profile restore guard; the function signature and callsite are corrected in the current commit. Final validation is pending.
-Automated test inventory: no files were found under app/src/test or app/src/androidTest at audit time. The Android workflow invokes testDebugUnitTest before assembleDebug.
+Build status: successful. GitHub Actions run 50380136957 (commit 6dee16327315b5592cd620d4140a97603fccdc45) passed testDebugUnitTest and assembleDebug; artifact 17263652147 (HyperChanger-debug) was uploaded.
+
+Final APK metadata:
+- File: app-debug.apk
+- Package: btm.m.os4.systemuihook
+- Version: 1.2.3 (versionCode 1020339)
+- minSdk: 35; targetSdk/compileSdk: 37
+- Native ABI: arm64-v8a only (13 native libraries)
+- Size: 120,290,881 bytes
+- SHA-256: 20946641e2448ecb337661f3ff43e3fb0e753cdd1bc28d85d19d9838654a7c10
+- Build type: Debug, signed with the workflow's debug key.
+
+Automated test inventory: no files were found under app/src/test or app/src/androidTest at audit time. The workflow's testDebugUnitTest task passed, but there were no test cases to execute. The assembleDebug task, including native ARM64 compilation, also passed.
 
 The original ColdP/HyperChanger repository is not modified. Work is performed on felipeolimadev/HyperChanger-POCO, branch main, with no additional branches.
