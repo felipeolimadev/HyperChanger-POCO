@@ -79,7 +79,7 @@ Other folder-spacing, full-glass and native-dock resolvers use instruction-shape
 
 ## Build and test results
 
-Build status: first GitHub Actions run found three Kotlin compile errors. The package-parameter and missing-import fixes are now on main; the remaining Compose delegate import is corrected in the current worktree. A second CI run is pending.
+Build status: GitHub Actions run 50378150626 passed testDebugUnitTest and assembleDebug and uploaded an ARM64 debug APK. Run 50379305818 caught a missing Context argument in the additional current-profile restore guard; the function signature and callsite are corrected in the current commit. Final validation is pending.
 Automated test inventory: no files were found under app/src/test or app/src/androidTest at audit time. The Android workflow invokes testDebugUnitTest before assembleDebug.
 
 The original ColdP/HyperChanger repository is not modified. Work is performed on felipeolimadev/HyperChanger-POCO, branch main, with no additional branches.

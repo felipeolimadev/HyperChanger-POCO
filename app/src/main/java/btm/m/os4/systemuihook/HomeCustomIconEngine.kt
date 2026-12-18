@@ -989,6 +989,7 @@ internal object HomeCustomIconEngine {
     }
 
     fun restoreSystemIcons(
+        context: Context,
         clearCache: Boolean,
         restartLauncher: Boolean,
         launcherPackage: String = HomeLauncherProfile.XIAOMI_SYSTEM.packageName,

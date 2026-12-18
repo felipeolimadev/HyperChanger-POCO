@@ -332,6 +332,7 @@ internal fun HomeCustomIconsPage(
             try {
                 withContext(Dispatchers.IO) {
                     HomeCustomIconEngine.restoreSystemIcons(
+                        context = context,
                         clearCache = settings.clearLauncherCache,
                         restartLauncher = settings.autoRestartLauncher,
                         launcherPackage = activeHomeLauncherProfile(
