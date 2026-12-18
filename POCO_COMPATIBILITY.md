@@ -32,21 +32,24 @@ The Rust bridge contains strings for MAML widget resource handling, app-widget A
 
 Previously documented offsets were not reused. Direct inspection of the .344 libapp.so showed that the instructions at the old 0xA07954 and 0xA07A24 locations do not match the previously documented instruction sequences. The old offsets are therefore not valid evidence for this target build.
 
-No POCO-specific Dart AOT, Rust, folder-blur, dock-motion or launch-animation patch is enabled in this initial build.
+The shared LSPosed resolver pipeline is enabled for POCO, but no POCO-specific Dart AOT, Rust, folder-blur, dock-reveal or launch-animation signature has yet been positively matched. Those feature-level patches remain inactive until their individual signatures are confirmed.
 
 ## Safety gates in the initial test APK
 
-- hc_poco_native_hooks_enabled() is hard-disabled.
-- POCO start_in_child and on_libapp_ready paths return before unverified Rust/Dart hooks are installed.
-- The native dock motion path is skipped for POCO.
+- hc_poco_native_hooks_enabled() allows the same LSPosed native entry paths used by Xiaomi.
+- Generic resolvers (folder spacing, dock motion and system animation) may run, but each target must pass its own exact signature/semantic checks before patching.
+- MIUI-only build-ID/RVA profiles for folder appearance, widgets and Dock reveal still reject an unknown POCO image; no old MIUI offsets are used as a fallback.
+- The Rust widget ABI verifier checks the live POCO library bytes against the declared function contracts before installing any hook.
 - POCO solidification is disabled.
-- Solidification is also disabled globally in the first test build, including the existing UI action; the UI displays a disabled-state notice.
+- POCO solidification is excluded because it would require replacing/reinstalling the launcher APK and the available root is temporary.
+- The first test APK keeps the solidifier UI/action disabled globally; the Xiaomi implementation and its profile flag are retained for a later safe test build.
 - The Xiaomi System Launcher native patch path remains the existing implementation.
 
 ## Compatibility status
 
 ### Confirmed at source/configuration level
 - POCO package recognition and LSPosed scope registration.
+- Package Manager resolves the POCO HOME activity to com.mi.android.globallauncher/com.miui.home.launcher.Launcher; the WMS Dock title matcher accepts this component alongside Xiaomi's.
 - Separate POCO preference namespace.
 - Package-specific native config staging path.
 - Profile-aware preset and restart routing.

@@ -2960,7 +2960,7 @@
     "galleryPhotoUiResetDefaultsSummary": "Keep the master switch state and reset visual and layout parameters.",
     "galleryPhotoUiResetDone": "Default parameters restored",
     "home_launcher_profile_use_poco": "Use POCO Launcher profile",
-    "home_launcher_profile_poco_summary": "Settings are stored separately for com.mi.android.globallauncher. Native folder/dock hooks, Rust/Dart AOT hooks, and solidification remain disabled until this build is audited.",
+    "home_launcher_profile_poco_summary": "Settings are isolated for com.mi.android.globallauncher and use the same LSPosed hook pipeline. Each native/Rust/Dart patch activates only after its signature is validated. Solidification is not supported.",
     "home_launcher_profile_miui_summary": "Changes are applied to Xiaomi System Launcher (com.miui.home).",
     "home_solidify_disabled_test_build": "Solidification is disabled in this first test build. The launcher APK will not be modified or replaced."
   },

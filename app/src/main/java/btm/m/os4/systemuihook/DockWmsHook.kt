@@ -33,6 +33,7 @@ internal object DockWmsHook {
         "com.miui.home/com.miui.home.launcher.Launcher",
         "com.miui.home/.launcher.Launcher",
         "com.miui.home.launcher.Launcher",
+        "com.mi.android.globallauncher/com.miui.home.launcher.Launcher",
     )
     private data class Appearance(
         val settings: DockSettings,
@@ -628,8 +629,8 @@ internal object DockWmsHook {
     }
 
     private fun isLauncher(attrs: WindowManager.LayoutParams): Boolean =
-        attrs.packageName == "com.miui.home" && attrs.type in 1..2 &&
-            attrs.title?.toString() in launcherTitles
+        attrs.packageName in setOf("com.miui.home", "com.mi.android.globallauncher") &&
+            attrs.type in 1..2 && attrs.title?.toString() in launcherTitles
 
     private fun field(target: Any, name: String) = generateSequence(target.javaClass) { it.superclass }
         .mapNotNull { runCatching { it.getDeclaredField(name).apply { isAccessible = true } }.getOrNull() }

@@ -32,7 +32,7 @@ internal enum class HomeLauncherProfile(
         preferencePrefix = HOME_PROFILE_PREFERENCE_PREFIX,
         displayName = "POCO Launcher",
         versionName = RequiredVersions.POCO_LAUNCHER_VERSION_NAME,
-        nativeHooksEnabled = false,
+        nativeHooksEnabled = true,
         solidificationEnabled = false,
     );
 
@@ -205,7 +205,7 @@ internal fun HomeLauncherProfileSelector(
         summary = if (selected == HomeLauncherProfile.POCO) {
             tr(
                 "home_launcher_profile_poco_summary",
-                "As configurações são armazenadas separadamente para com.mi.android.globallauncher. Hooks nativos de pasta/dock, Rust/Dart AOT e solidificação continuam desativados até a auditoria da build.",
+                "As configurações são independentes para com.mi.android.globallauncher. O mesmo pipeline de hooks LSPosed é usado; cada patch específico só ativa após validar sua assinatura. Solidificação não é suportada.",
             )
         } else {
             tr(

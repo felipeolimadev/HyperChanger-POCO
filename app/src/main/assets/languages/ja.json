@@ -2960,7 +2960,7 @@
     "galleryPhotoUiResetDefaultsSummary": "メインスイッチの状態を保ったまま、外観とレイアウトの値を初期値に戻します。",
     "galleryPhotoUiResetDone": "初期値に戻しました",
     "home_launcher_profile_use_poco": "POCO Launcher プロファイルを使用",
-    "home_launcher_profile_poco_summary": "設定は com.mi.android.globallauncher 用に個別保存されます。このビルドの監査が完了するまでフォルダー/ドックのネイティブフック、Rust/Dart AOT フック、固化機能は無効です。",
+    "home_launcher_profile_poco_summary": "com.mi.android.globallauncher 用の設定は個別に保存され、Xiaomi と同じ LSPosed フック経路を使用します。ネイティブ/Rust/Dart の各パッチは署名検証後にのみ有効になります。固化には対応しません。",
     "home_launcher_profile_miui_summary": "変更は Xiaomi System Launcher (com.miui.home) に適用されます。",
     "home_solidify_disabled_test_build": "初回テストビルドでは固化機能を無効にしています。ランチャー APK の変更や置き換えは行いません。"
   },

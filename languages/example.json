@@ -2909,7 +2909,8 @@
     "galleryInfoSheetOpacity": "信息卡片背景不透明度",
     "galleryPhotoUiResetDefaults": "恢复相册美化默认参数",
     "galleryPhotoUiResetDefaultsSummary": "保留当前总开关状态，仅重置外观与排布参数。",
-    "galleryPhotoUiResetDone": "已恢复默认参数"
+    "galleryPhotoUiResetDone": "已恢复默认参数",
+    "home_launcher_profile_poco_summary": "设置为 com.mi.android.globallauncher 独立保存，并使用与 Xiaomi 相同的 LSPosed Hook 流程。每个 Native/Rust/Dart 补丁仅在签名验证通过后启用。不支持固化。"
   },
   "Xiaomi 18 Pro 系列 AI 背屏": "Xiaomi 18 Pro Series AI Rear Screen",
   "解锁 AI 功能": "Unlock AI features",

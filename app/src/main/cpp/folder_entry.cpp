@@ -228,7 +228,7 @@ void start_in_child() {
     if (is_launcher_proc) {
         if (hc_is_poco_launcher() && !hc_poco_native_hooks_enabled()) {
             __android_log_print(ANDROID_LOG_INFO, "HyperChangerFolder",
-                "POCO profile detected; Rust/Dart AOT hooks remain gated pending 8.01.03.344 signature audit");
+                "POCO profile detected; running shared resolvers with per-target signature validation");
             return;
         }
         seed_solidified_assets_if_missing();

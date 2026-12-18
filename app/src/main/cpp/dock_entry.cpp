@@ -34,7 +34,7 @@ void start_in_child() {
     if (launcher()) {
         if (hc_is_poco_launcher() && !hc_poco_native_hooks_enabled()) {
             __android_log_print(ANDROID_LOG_INFO, "HyperChangerDockNative",
-                "POCO profile detected; native hooks remain gated pending 8.01.03.344 signature audit");
+                "POCO profile detected; running shared resolver with per-target signature validation");
             return;
         }
         if (!hc_native_features_allowed()) return;

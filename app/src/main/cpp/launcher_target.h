@@ -66,7 +66,8 @@ inline bool hc_launcher_apk_path_is_poco(std::string_view path) {
         path.find("/com.mi.android.globallauncher/") != std::string_view::npos;
 }
 
-// POCO Launcher 8.01.03.344 has not yet had its Dart AOT/Rust signatures
-// verified. Keep every POCO native patch path fail-closed until that audit.
-inline constexpr bool hc_poco_native_hooks_enabled() { return false; }
+// Use the same LSPosed native resolver pipeline as Xiaomi. Individual
+// Dart/Rust/blur targets remain fail-closed behind their own signature checks.
+// Never use Xiaomi RVAs as a POCO fallback.
+inline constexpr bool hc_poco_native_hooks_enabled() { return true; }
 inline constexpr bool hc_poco_solidification_enabled() { return false; }
