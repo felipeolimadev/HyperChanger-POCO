@@ -152,6 +152,7 @@ internal object HomeApkSolidifier {
                     workDir = workDir,
                     nativeLibs = nativeLibs,
                     bakedAssets = bakedAssets,
+                    targetPackageName = targetPackageName,
                     onProgress = onProgress,
                     outUnsignedSplits = signedSplits,
                 )
@@ -169,6 +170,7 @@ internal object HomeApkSolidifier {
                 workDir = workDir,
                 nativeLibs = nativeLibs,
                 bakedAssets = bakedAssets,
+                targetPackageName = targetPackageName,
                 onProgress = onProgress,
                 outUnsignedSplits = signedSplits,
             )
@@ -230,6 +232,7 @@ internal object HomeApkSolidifier {
         workDir: File,
         nativeLibs: Map<String, ByteArray>,
         bakedAssets: Map<String, ByteArray>,
+        targetPackageName: String,
         onProgress: (String) -> Unit,
         outUnsignedSplits: MutableList<File>,
     ) {
