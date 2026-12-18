@@ -73,25 +73,28 @@ internal data class HomeLaunchAnimationSettings(
     }
 }
 
-internal fun readHomeLaunchAnimationSettings(preferences: SharedPreferences) = HomeLaunchAnimationSettings(
-    enabled = preferences.getBoolean(KEY_HOME_IOS_LAUNCH_ANIMATION, false),
-    backgroundEffect = preferences.getBoolean(KEY_HOME_IOS_LAUNCH_BG_EFFECT, true),
-    tiltEnabled = preferences.getBoolean(KEY_HOME_IOS_LAUNCH_TILT, true),
-    curve = HomeLaunchCurveParameters(
-        useSystemSpring = preferences.getBoolean(KEY_HOME_LAUNCH_CURVE_USE_SYSTEM, false),
-        dampingPercent = preferences.getInt(KEY_HOME_LAUNCH_CURVE_DAMPING, 82),
-        responseMs = preferences.getInt(KEY_HOME_LAUNCH_CURVE_RESPONSE, 260),
-        velocityBoostPercent = preferences.getInt(KEY_HOME_LAUNCH_CURVE_VELOCITY, 135),
-        tiltAngleTenths = preferences.getInt(KEY_HOME_LAUNCH_CURVE_TILT_ANGLE, 65),
-        tiltEnvelopePercent = preferences.getInt(KEY_HOME_LAUNCH_CURVE_TILT_ENVELOPE, 78),
-        cornerCompensationPercent = preferences.getInt(KEY_HOME_LAUNCH_CURVE_CORNER_COMP, 120),
-        maxDurationMs = preferences.getInt(KEY_HOME_LAUNCH_CURVE_MAX_DURATION, 460),
-    ).normalized(),
-    predictiveBackToHome = preferences.getBoolean(KEY_HOME_PREDICTIVE_BACK_TO_HOME, false),
-)
+internal fun readHomeLaunchAnimationSettings(preferences: SharedPreferences): HomeLaunchAnimationSettings {
+    val prefs = homeLauncherPreferences(preferences)
+    return HomeLaunchAnimationSettings(
+        enabled = prefs.getBoolean(KEY_HOME_IOS_LAUNCH_ANIMATION, false),
+        backgroundEffect = prefs.getBoolean(KEY_HOME_IOS_LAUNCH_BG_EFFECT, true),
+        tiltEnabled = prefs.getBoolean(KEY_HOME_IOS_LAUNCH_TILT, true),
+        curve = HomeLaunchCurveParameters(
+            useSystemSpring = prefs.getBoolean(KEY_HOME_LAUNCH_CURVE_USE_SYSTEM, false),
+            dampingPercent = prefs.getInt(KEY_HOME_LAUNCH_CURVE_DAMPING, 82),
+            responseMs = prefs.getInt(KEY_HOME_LAUNCH_CURVE_RESPONSE, 260),
+            velocityBoostPercent = prefs.getInt(KEY_HOME_LAUNCH_CURVE_VELOCITY, 135),
+            tiltAngleTenths = prefs.getInt(KEY_HOME_LAUNCH_CURVE_TILT_ANGLE, 65),
+            tiltEnvelopePercent = prefs.getInt(KEY_HOME_LAUNCH_CURVE_TILT_ENVELOPE, 78),
+            cornerCompensationPercent = prefs.getInt(KEY_HOME_LAUNCH_CURVE_CORNER_COMP, 120),
+            maxDurationMs = prefs.getInt(KEY_HOME_LAUNCH_CURVE_MAX_DURATION, 460),
+        ).normalized(),
+        predictiveBackToHome = prefs.getBoolean(KEY_HOME_PREDICTIVE_BACK_TO_HOME, false),
+    )
+}
 
 internal class HomeLaunchAnimationSettingsStore(private val context: Context) {
-    private val local = context.getSharedPreferences(REMOTE_PREFERENCE_GROUP, Context.MODE_PRIVATE)
+    private val local = homeLauncherPreferences(context.getSharedPreferences(REMOTE_PREFERENCE_GROUP, Context.MODE_PRIVATE))
     val settings: HomeLaunchAnimationSettings get() = readHomeLaunchAnimationSettings(local)
     var presets: List<HomeLaunchCurvePreset> = HomeLaunchCurvePresetCodec.decodeLibrary(
         local.getString(KEY_HOME_LAUNCH_CURVE_PRESETS, "[]") ?: "[]",
@@ -121,7 +124,7 @@ internal class HomeLaunchAnimationSettingsStore(private val context: Context) {
     }
 
     fun syncRemote(service: XposedService) {
-        val remote = service.getRemotePreferences(REMOTE_PREFERENCE_GROUP)
+        val remote = homeLauncherPreferences(service.getRemotePreferences(REMOTE_PREFERENCE_GROUP), (local as? HomeProfileSharedPreferences)?.profile?.packageName)
         val librarySource = if (local.contains(KEY_HOME_LAUNCH_CURVE_PRESETS)) local else remote
         presets = HomeLaunchCurvePresetCodec.decodeLibrary(
             librarySource.getString(KEY_HOME_LAUNCH_CURVE_PRESETS, "[]") ?: "[]",
@@ -137,7 +140,7 @@ internal class HomeLaunchAnimationSettingsStore(private val context: Context) {
     fun update(service: XposedService?, value: HomeLaunchAnimationSettings) {
         val normalized = value.normalized()
         write(local, normalized)
-        service?.getRemotePreferences(REMOTE_PREFERENCE_GROUP)?.let { write(it, normalized) }
+        service?.getRemotePreferences(REMOTE_PREFERENCE_GROUP)?.let { write(homeLauncherPreferences(it, (local as? HomeProfileSharedPreferences)?.profile?.packageName), normalized) }
         stageHomeRecentsNativeConfig(context, readHomeRecentsSettings(local))
     }
 
@@ -156,7 +159,7 @@ internal class HomeLaunchAnimationSettingsStore(private val context: Context) {
         reload()
         presets = (presets.filterNot { it.id == preset.id } + preset.copy(builtIn = false)).takeLast(100)
         writePresets(local)
-        service?.getRemotePreferences(REMOTE_PREFERENCE_GROUP)?.let(::writePresets)
+        service?.getRemotePreferences(REMOTE_PREFERENCE_GROUP)?.let { writePresets(homeLauncherPreferences(it, (local as? HomeProfileSharedPreferences)?.profile?.packageName)) }
     }
 
     fun renamePreset(service: XposedService?, id: String, name: String) {
@@ -170,7 +173,7 @@ internal class HomeLaunchAnimationSettingsStore(private val context: Context) {
         reload()
         presets = presets.filterNot { it.id == id }
         writePresets(local)
-        service?.getRemotePreferences(REMOTE_PREFERENCE_GROUP)?.let(::writePresets)
+        service?.getRemotePreferences(REMOTE_PREFERENCE_GROUP)?.let { writePresets(homeLauncherPreferences(it, (local as? HomeProfileSharedPreferences)?.profile?.packageName)) }
         if (appliedPresetId == id) setAppliedPreset(service, null)
     }
 
@@ -182,7 +185,7 @@ internal class HomeLaunchAnimationSettingsStore(private val context: Context) {
 
     private fun write(preferences: SharedPreferences, value: HomeLaunchAnimationSettings) {
         val c = value.curve.normalized()
-        preferences.edit()
+        homeLauncherPreferences(preferences).edit()
             .putBoolean(KEY_HOME_IOS_LAUNCH_ANIMATION, value.enabled)
             .putBoolean(KEY_HOME_IOS_LAUNCH_BG_EFFECT, value.backgroundEffect)
             .putBoolean(KEY_HOME_IOS_LAUNCH_TILT, value.tiltEnabled)

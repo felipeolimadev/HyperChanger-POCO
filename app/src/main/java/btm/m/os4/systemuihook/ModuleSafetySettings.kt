@@ -33,7 +33,7 @@ internal data class ModuleSafetySettings(
     fun allowsPackage(packageName: String): Boolean = enabled && when (packageName) {
         "system" -> allows(SafetySection.FRAMEWORK)
         "com.android.systemui", "miui.systemui.plugin" -> !systemUiSafe
-        "com.miui.home" -> allows(SafetySection.DESKTOP)
+        "com.miui.home", "com.mi.android.globallauncher" -> allows(SafetySection.DESKTOP)
         "com.android.settings", "com.xiaomi.misettings" -> allows(SafetySection.SETTINGS)
         "com.miui.aod", "com.miui.miwallpaper" -> allows(SafetySection.LOCKSCREEN)
         else -> true

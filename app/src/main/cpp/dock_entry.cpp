@@ -22,14 +22,7 @@ void (*original_setprogname)(const char *) = nullptr;
 int (*original_property_get)(const char *, char *) = nullptr;
 std::atomic<int> process_kind{0};
 
-bool launcher() {
-    char name[128]{};
-    FILE *file = std::fopen("/proc/self/cmdline", "r");
-    if (file == nullptr) return false;
-    const size_t size = std::fread(name, 1, sizeof(name) - 1, file);
-    std::fclose(file);
-    return size > 0 && std::string_view(name) == "com.miui.home";
-}
+bool launcher() { return hc_is_launcher_process(); }
 bool spawner() {
     char path[128]{};
     const auto size = readlink("/proc/self/exe", path, sizeof(path) - 1);
@@ -39,6 +32,11 @@ void start_in_child() {
     if (spawner()) return; // Never create threads in the pre-fork runtime.
     if (process_kind.load(std::memory_order_acquire) == 2) return;
     if (launcher()) {
+        if (hc_is_poco_launcher() && !hc_poco_native_hooks_enabled()) {
+            __android_log_print(ANDROID_LOG_INFO, "HyperChangerDockNative",
+                "POCO profile detected; native hooks remain gated pending 8.01.03.344 signature audit");
+            return;
+        }
         if (!hc_native_features_allowed()) return;
         process_kind.store(1, std::memory_order_release);
         start_dock_native_motion(hook, unhook);
@@ -46,7 +44,7 @@ void start_in_child() {
 }
 void process_name(const char *name) {
     if (original_setprogname != nullptr) original_setprogname(name);
-    if (name != nullptr && std::string_view(name) == "com.miui.home") start_in_child();
+    if (hc_launcher_package_for_name(name) != nullptr) start_in_child();
     else if (name != nullptr && std::string_view(name) != "usap64"
              && std::string_view(name) != "hyos_spawner") process_kind.store(2);
 }
@@ -60,6 +58,11 @@ void loaded(const char *, void *) { start_in_child(); }
 extern "C" [[gnu::visibility("default")]] [[gnu::used]]
 Loaded native_init(const NativeApiEntries *api) {
     if (api == nullptr || api->hook_func == nullptr) return nullptr;
+    if (launcher() && hc_is_poco_launcher() && !hc_poco_native_hooks_enabled()) {
+        __android_log_print(ANDROID_LOG_INFO, "HyperChangerDockNative",
+            "POCO profile detected in native_init; no native hooks registered pending signature audit");
+        return nullptr;
+    }
     hook = api->hook_func;
     unhook = api->unhook_func;
     if (spawner() || launcher()) {

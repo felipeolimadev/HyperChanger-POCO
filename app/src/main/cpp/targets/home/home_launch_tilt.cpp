@@ -22,8 +22,6 @@
 namespace {
 
 constexpr char kTag[] = "HyperChangerGuiSfAnim";
-constexpr char kConfigPath[] = "/data/user/0/com.miui.home/files/hyperchanger-launch-tilt";
-constexpr char kStatusPath[] = "/data/user/0/com.miui.home/files/hyperchanger-launch-status";
 constexpr float kPi = 3.14159265358979323846f;
 
 using HookFn = int (*)(void *, void *, void **);
@@ -325,7 +323,9 @@ void *resolve_symbol(const MappedElfView &elf, const char *name) {
 }
 
 void write_status_file(const char *state) {
-    FILE *fp = std::fopen(kStatusPath, "w");
+    const std::string path = hc_launcher_file_path("hyperchanger-launch-status");
+    if (path.empty()) return;
+    FILE *fp = std::fopen(path.c_str(), "w");
     if (fp == nullptr) return;
     std::fprintf(fp, "%s start=%llu hw=%llu tilt=%llu\n",
                  state,
@@ -344,7 +344,9 @@ int64_t monotonic_ms() {
 LaunchCurveConfig load_curve_config_from_disk() {
     LaunchCurveConfig cfg{};
     if (!hc_native_features_allowed()) return cfg;
-    FILE *fp = std::fopen(kConfigPath, "r");
+    const std::string path = hc_launcher_file_path("hyperchanger-launch-tilt");
+    if (path.empty()) return cfg;
+    FILE *fp = std::fopen(path.c_str(), "r");
     if (fp == nullptr) return cfg;
 
     char buf[160]{};

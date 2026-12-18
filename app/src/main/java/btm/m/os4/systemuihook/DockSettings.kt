@@ -56,7 +56,7 @@ class DockSettingsStore(private val context: Context) {
     }
 
     fun syncRemote(service: XposedService) {
-        val remote = service.getRemotePreferences(REMOTE_PREFERENCE_GROUP)
+        val remote = homeLauncherPreferences(service.getRemotePreferences(REMOTE_PREFERENCE_GROUP), (local as? HomeProfileSharedPreferences)?.profile?.packageName)
         settings = if (remote.contains(KEY_DOCK_ENABLED)) read(remote) else settings
         write(local, settings)
         write(remote, settings)
@@ -72,7 +72,7 @@ class DockSettingsStore(private val context: Context) {
     fun update(service: XposedService?, transform: (DockSettings) -> DockSettings): Boolean {
         settings = transform(settings)
         write(local, settings)
-        service?.getRemotePreferences(REMOTE_PREFERENCE_GROUP)?.let { write(it, settings) }
+        service?.getRemotePreferences(REMOTE_PREFERENCE_GROUP)?.let { write(homeLauncherPreferences(it, (local as? HomeProfileSharedPreferences)?.profile?.packageName), settings) }
         return stageHomeRecentsNativeConfig(
             context,
             readHomeRecentsSettings(local),
@@ -85,7 +85,7 @@ class DockSettingsStore(private val context: Context) {
     private fun read(prefs: SharedPreferences) = readDockSettings(prefs)
 
     private fun write(prefs: SharedPreferences, value: DockSettings) {
-        prefs.edit()
+        homeLauncherPreferences(prefs).edit()
             .putBoolean(KEY_DOCK_ENABLED, value.enabled)
             .putBoolean(KEY_DOCK_ENTRY_ANIMATION, value.entryAnimation)
             .putInt(KEY_DOCK_MATERIAL, value.material.coerceIn(0, 2))
@@ -107,7 +107,9 @@ class DockSettingsStore(private val context: Context) {
     }
 }
 
-internal fun readDockSettings(prefs: SharedPreferences) = DockSettings(
+internal fun readDockSettings(preferences: SharedPreferences): DockSettings {
+    val prefs = homeLauncherPreferences(preferences)
+    return DockSettings(
         enabled = prefs.getBoolean(KEY_DOCK_ENABLED, false),
         entryAnimation = prefs.getBoolean(KEY_DOCK_ENTRY_ANIMATION, true),
         material = prefs.getInt(KEY_DOCK_MATERIAL, 1).coerceIn(0, 2),
@@ -126,10 +128,14 @@ internal fun readDockSettings(prefs: SharedPreferences) = DockSettings(
         bottom = prefs.getInt(KEY_DOCK_BOTTOM, 15).coerceIn(0, 150),
         radius = prefs.getInt(KEY_DOCK_RADIUS, 30).coerceIn(0, 60),
     )
+}
 
-internal fun readHomeNativeDockSettings(prefs: SharedPreferences) = HomeNativeDockSettings(
-    enabled = prefs.getBoolean(KEY_DOCK_ENABLED, false),
-    glass = prefs.getInt(KEY_DOCK_MATERIAL, 2) != 1,
-    radius = prefs.getInt(KEY_DOCK_RADIUS, 30),
-    padding = prefs.getInt(KEY_DOCK_MARGIN, 25),
-).normalized()
+internal fun readHomeNativeDockSettings(preferences: SharedPreferences): HomeNativeDockSettings {
+    val prefs = homeLauncherPreferences(preferences)
+    return HomeNativeDockSettings(
+        enabled = prefs.getBoolean(KEY_DOCK_ENABLED, false),
+        glass = prefs.getInt(KEY_DOCK_MATERIAL, 2) != 1,
+        radius = prefs.getInt(KEY_DOCK_RADIUS, 30),
+        padding = prefs.getInt(KEY_DOCK_MARGIN, 25),
+    ).normalized()
+}

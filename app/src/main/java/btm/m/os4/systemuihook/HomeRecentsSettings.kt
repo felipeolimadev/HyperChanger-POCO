@@ -39,7 +39,7 @@ internal class HomeRecentsSettingsStore(private val context: Context) {
     }
 
     fun syncRemote(service: XposedService) {
-        val remote = service.getRemotePreferences(REMOTE_PREFERENCE_GROUP)
+        val remote = homeLauncherPreferences(service.getRemotePreferences(REMOTE_PREFERENCE_GROUP), (local as? HomeProfileSharedPreferences)?.profile?.packageName)
         settings = if (remote.contains(KEY_HOME_RECENTS_CLEAR_MODE)) read(remote) else settings
         write(local, settings)
         write(remote, settings)
@@ -55,7 +55,7 @@ internal class HomeRecentsSettingsStore(private val context: Context) {
     fun update(service: XposedService?, transform: (HomeRecentsSettings) -> HomeRecentsSettings): Boolean {
         settings = transform(settings)
         write(local, settings)
-        service?.getRemotePreferences(REMOTE_PREFERENCE_GROUP)?.let { write(it, settings) }
+        service?.getRemotePreferences(REMOTE_PREFERENCE_GROUP)?.let { write(homeLauncherPreferences(it, (local as? HomeProfileSharedPreferences)?.profile?.packageName), settings) }
         return stageHomeRecentsNativeConfig(
             context,
             settings,
@@ -68,15 +68,18 @@ internal class HomeRecentsSettingsStore(private val context: Context) {
     private fun read(prefs: SharedPreferences) = readHomeRecentsSettings(prefs)
 
     private fun write(prefs: SharedPreferences, value: HomeRecentsSettings) {
-        prefs.edit().putInt(KEY_HOME_RECENTS_CLEAR_MODE, value.clearMode.value).apply()
+        homeLauncherPreferences(prefs).edit().putInt(KEY_HOME_RECENTS_CLEAR_MODE, value.clearMode.value).apply()
     }
 }
 
-internal fun readHomeRecentsSettings(prefs: SharedPreferences) = HomeRecentsSettings(
+internal fun readHomeRecentsSettings(preferences: SharedPreferences): HomeRecentsSettings {
+    val prefs = homeLauncherPreferences(preferences)
+    return HomeRecentsSettings(
         clearMode = HomeRecentsClearMode.fromValue(
             prefs.getInt(KEY_HOME_RECENTS_CLEAR_MODE, HomeRecentsClearMode.NONE.value),
         ),
     )
+}
 
 /**
  * Writes the native launcher configuration consumed by the Rust launcher patcher.
@@ -142,28 +145,32 @@ internal fun stageHomeRecentsNativeConfig(
         context.getSharedPreferences(REMOTE_PREFERENCE_GROUP, Context.MODE_PRIVATE),
     ),
     multiSplitSettings: HomeMultiSplitSettings = readLocalHomeMultiSplitSettings(context),
+    targetPackageName: String? = null,
 ): Boolean = runCatching {
     val local = context.getSharedPreferences(REMOTE_PREFERENCE_GROUP, Context.MODE_PRIVATE)
-    val safety = readModuleSafety(local)
+    val base = homeBasePreferences(local)
+    val packageName = targetPackageName ?: activeHomeLauncherProfile(base).packageName
+    val profilePreferences = homeLauncherPreferences(base, packageName)
+    val safety = readModuleSafety(base)
     val desktopAllowed = safety.allows(SafetySection.DESKTOP)
     val glassAllowed = safety.allows(SafetySection.GLASS)
     val blob = if (!desktopAllowed) buildHomeLauncherBlob(0, 0, fullGlass = HomeGlassNativeSettings())
     else buildHomeLauncherBlob(settings.clearMode.value, folderSettings.effectiveColumns, folderSettings.rowSpacing, folderSettings.rowSpacingEnabled,
         if (glassAllowed) materialSettings else HomeMaterialSettings(), nativeDock, multiSplitSettings.enabled,
-        if (glassAllowed) resolveHomeGlassNativeSettings(local) else HomeGlassNativeSettings(),
-        readWidgetSettings(local).let { it.copy(androidGlass = glassAllowed && it.androidGlass) },
-        readHomeFolderViewport(local), readHomeAppearance(local),
-        resolveShortcutMenu(local).let { if (glassAllowed) it else it.copy(glass = HomeGlassNativeRecord()) })
+        if (glassAllowed) resolveHomeGlassNativeSettings(profilePreferences) else HomeGlassNativeSettings(),
+        readWidgetSettings(profilePreferences).let { it.copy(androidGlass = glassAllowed && it.androidGlass) },
+        readHomeFolderViewport(profilePreferences), readHomeAppearance(profilePreferences),
+        resolveShortcutMenu(profilePreferences).let { if (glassAllowed) it else it.copy(glass = HomeGlassNativeRecord()) })
     // The Rust launcher cannot reliably read /data/adb, and its native startup
     // can precede Java package callbacks. Stage the complete config directly in
     // its own data directory with the launcher's UID and SELinux file context.
     val launcherDataDir = context.packageManager.getApplicationInfo(
-        "com.miui.home", PackageManager.ApplicationInfoFlags.of(0),
-    ).dataDir ?: error("Launcher data directory unavailable")
+        packageName, PackageManager.ApplicationInfoFlags.of(0),
+    ).dataDir ?: error("Launcher data directory unavailable for $packageName")
     val reveal = DockRevealConfig(
-        enabled = desktopAllowed && nativeDock.enabled && nativeDock.glass && local.getBoolean(KEY_DOCK_ENTRY_ANIMATION, true),
+        enabled = desktopAllowed && nativeDock.enabled && nativeDock.glass && profilePreferences.getBoolean(KEY_DOCK_ENTRY_ANIMATION, true),
     )
-    val launchAnim = readHomeLaunchAnimationSettings(local)
+    val launchAnim = readHomeLaunchAnimationSettings(profilePreferences)
     val bounds = runCatching {
         context.getSystemService(android.view.WindowManager::class.java)?.maximumWindowMetrics?.bounds
     }.getOrNull()
@@ -172,7 +179,7 @@ internal fun stageHomeRecentsNativeConfig(
     val launchMotionPayload = if (desktopAllowed && launchAnim.enabled) {
         launchAnim.toNativeConfigPayload(dispW, dispH)
     } else ""
-    val command = buildHomeLauncherStageCommand(launcherDataDir, blob.size, if (desktopAllowed && multiSplitSettings.enabled) 6 else 3, moduleSafetyNativeFlags(local), reveal, launchMotionPayload)
+    val command = buildHomeLauncherStageCommand(launcherDataDir, blob.size, if (desktopAllowed && multiSplitSettings.enabled) 6 else 3, moduleSafetyNativeFlags(base), reveal, launchMotionPayload)
     // Android app-data isolation hides other apps' directories in our mount
     // namespace, even after gaining UID 0. Magisk/KernelSU -M uses the global one.
     val process = ProcessBuilder("su", "-M", "-c", command).redirectErrorStream(true).start()

@@ -329,6 +329,9 @@ internal fun HomeCustomIconsPage(
                     HomeCustomIconEngine.restoreSystemIcons(
                         clearCache = settings.clearLauncherCache,
                         restartLauncher = settings.autoRestartLauncher,
+                        launcherPackage = activeHomeLauncherProfile(
+                            context.getSharedPreferences(REMOTE_PREFERENCE_GROUP, Context.MODE_PRIVATE),
+                        ).packageName,
                     )
                 }
                 update { it.copy(lastAppliedCount = 0, lastAppliedAt = 0L) }
@@ -352,7 +355,7 @@ internal fun HomeCustomIconsPage(
     AppPage(
         tr("home_custom_icons_title", "桌面图标自定义"),
         back,
-        restartScopes = setOf(ScopeApplication.DESKTOP),
+        restartScopes = homeLauncherRestartScopes(LocalContext.current),
         header = {
             SoftGlassHeaderTabs(
                 tabs = listOf(
@@ -901,7 +904,7 @@ internal fun HomeCustomIconsPage(
                         Group(tr("home_custom_icons_group_apply", "生效方式与维护")) {
                             SwitchPreference(
                                 title = tr("home_custom_icons_clear_cache", "应用前清理桌面图标缓存"),
-                                summary = tr("home_custom_icons_clear_cache_summary", "清除 com.miui.home 缓存以确保新图标立即刷新"),
+                                summary = tr("home_custom_icons_clear_cache_summary", "清除当前 launcher 缓存以确保新图标立即刷新"),
                                 checked = settings.clearLauncherCache,
                                 onCheckedChange = { v -> update { it.copy(clearLauncherCache = v) } },
                             )

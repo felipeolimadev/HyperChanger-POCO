@@ -76,16 +76,16 @@ internal object HomeApkSolidifier {
         "lib/arm64-v8a/libnative_widget_sdk.so",
     )
 
-    fun isHomeSolidified(context: Context): Boolean = runCatching {
+    fun isHomeSolidified(context: Context, packageName: String = HOME_PACKAGE): Boolean = runCatching {
         val info = context.packageManager.getApplicationInfo(
-            HOME_PACKAGE,
+            packageName,
             PackageManager.ApplicationInfoFlags.of(0),
         )
-        isHomeSolidified(info.sourceDir)
+        isHomeSolidified(info.sourceDir, packageName)
     }.getOrDefault(false)
 
-    fun isHomeSolidified(sourceApkPath: String?): Boolean {
-        if (sourceApkPath.isNullOrBlank()) return false
+    fun isHomeSolidified(sourceApkPath: String?, packageName: String = HOME_PACKAGE): Boolean {
+        if (sourceApkPath.isNullOrBlank() || !sourceApkPath.contains(packageName)) return false
         return runCatching {
             ZipFile(sourceApkPath).use { zip ->
                 zip.getEntry(SOLIDIFIED_MARKER_ASSET) != null ||
@@ -99,11 +99,14 @@ internal object HomeApkSolidifier {
         val message: String,
     )
 
-    fun solidifyAndInstall(context: Context, onProgress: (String) -> Unit = {}): Result = runCatching {
+    fun solidifyAndInstall(context: Context, targetPackageName: String = HOME_PACKAGE, onProgress: (String) -> Unit = {}): Result = runCatching {
+        check(HOME_SOLIDIFIER_ENABLED_IN_TEST_BUILD && HomeLauncherProfile.forPackage(targetPackageName)?.solidificationEnabled == true) {
+            "Launcher solidification is disabled in this test build; no launcher APK will be modified or installed."
+        }
         val pm = context.packageManager
-        val homeInfo = pm.getApplicationInfo(HOME_PACKAGE, PackageManager.ApplicationInfoFlags.of(0))
+        val homeInfo = pm.getApplicationInfo(targetPackageName, PackageManager.ApplicationInfoFlags.of(0))
         val sourceApk = File(homeInfo.sourceDir)
-        check(sourceApk.isFile) { "Cannot read $HOME_PACKAGE base APK: ${homeInfo.sourceDir}" }
+        check(sourceApk.isFile) { "Cannot read $targetPackageName base APK: ${homeInfo.sourceDir}" }
 
         val workDir = File(context.cacheDir, "home_solidifier").apply {
             deleteRecursively()
@@ -111,7 +114,7 @@ internal object HomeApkSolidifier {
         }
 
         onProgress("正在读取配置与原生库...")
-        val bakedAssets = buildBakedAssets(context)
+        val bakedAssets = buildBakedAssets(context, targetPackageName)
         val nativeLibs = loadRequiredNativeLibs(context)
 
         val splitPaths = homeInfo.splitSourceDirs?.filter { File(it).isFile }.orEmpty()
@@ -139,7 +142,7 @@ internal object HomeApkSolidifier {
             )
             if (!dexPatched) {
                 check(baseHasTargetLib || splitPaths.any { findTargetArm64Lib(File(it)) != null }) {
-                    "Application class $appDescriptor not found in $HOME_PACKAGE DEX files"
+                    "Application class $appDescriptor not found in $targetPackageName DEX files"
                 }
                 // Fallback to native ELF injection if DEX lacked the expected Application class.
                 patchNativeBaseOrSplits(
@@ -190,18 +193,28 @@ internal object HomeApkSolidifier {
 
         onProgress("正在写入桌面配置文件...")
         val prefs = context.getSharedPreferences(REMOTE_PREFERENCE_GROUP, Context.MODE_PRIVATE)
-        stageHomeRecentsNativeConfig(context, readHomeRecentsSettings(prefs))
+        val profilePreferences = homeLauncherPreferences(prefs, targetPackageName)
+        fun stageTargetProfile() = stageHomeRecentsNativeConfig(
+            context,
+            readHomeRecentsSettings(profilePreferences),
+            readHomeFolderSettings(profilePreferences),
+            readHomeMaterialSettings(profilePreferences),
+            readHomeNativeDockSettings(profilePreferences),
+            readHomeMultiSplitSettings(profilePreferences),
+            targetPackageName = targetPackageName,
+        )
+        check(stageTargetProfile()) { "Failed to stage native config for $targetPackageName" }
 
         onProgress("正在通过 Root 安装覆盖桌面...")
         installPatchedApk(signedBase, finalSignedSplits)
 
-        stageHomeRecentsNativeConfig(context, readHomeRecentsSettings(prefs))
-        runRoot("am force-stop $HOME_PACKAGE")
+        check(stageTargetProfile()) { "Failed to restage native config for $targetPackageName" }
+        runRoot("am force-stop $targetPackageName")
 
         workDir.deleteRecursively()
         Result(
             success = true,
-            message = "桌面固化并安装成功！之后即使卸载 HyperChanger，桌面仍会保留已固化的全部功能（配置文件位于 /data/user/0/com.miui.home/files/）。",
+            message = "桌面固化并安装成功！之后即使卸载 HyperChanger，桌面仍会保留已固化的全部功能（配置文件位于 /data/user/0/$targetPackageName/files/）。",
         )
     }.getOrElse { error ->
         Result(
@@ -265,7 +278,7 @@ internal object HomeApkSolidifier {
             outUnsignedSplits += unsignedSplit
         }
         check(patchedAnySplit) {
-            "No arm64-v8a native library found in $HOME_PACKAGE APK"
+            "No arm64-v8a native library found in $targetPackageName APK"
         }
     }
 
@@ -291,9 +304,10 @@ internal object HomeApkSolidifier {
             }
     }
 
-    private fun buildBakedAssets(context: Context): Map<String, ByteArray> {
-        val local = context.getSharedPreferences(REMOTE_PREFERENCE_GROUP, Context.MODE_PRIVATE)
-        val safety = readModuleSafety(local)
+    private fun buildBakedAssets(context: Context, targetPackageName: String): Map<String, ByteArray> {
+        val base = context.getSharedPreferences(REMOTE_PREFERENCE_GROUP, Context.MODE_PRIVATE)
+        val local = homeLauncherPreferences(base, targetPackageName)
+        val safety = readModuleSafety(base)
         val desktopAllowed = safety.allows(SafetySection.DESKTOP)
         val glassAllowed = safety.allows(SafetySection.GLASS)
 
@@ -330,7 +344,7 @@ internal object HomeApkSolidifier {
         val assets = linkedMapOf<String, ByteArray>()
         assets[SOLIDIFIED_MARKER_ASSET] = "1".toByteArray()
         assets["assets/hc_home/hyperpatch.bin"] = blob
-        assets["assets/hc_home/hyperchanger-safety"] = moduleSafetyNativeFlags(local).toString().toByteArray()
+        assets["assets/hc_home/hyperchanger-safety"] = moduleSafetyNativeFlags(base).toString().toByteArray()
 
         val revealEnabled = desktopAllowed && nativeDock.enabled && nativeDock.glass &&
             local.getBoolean(KEY_DOCK_ENTRY_ANIMATION, true)
@@ -717,6 +731,7 @@ internal object HomeApkSolidifier {
                     }
                     if (permName != null &&
                         !permName.startsWith("com.miui.home.") &&
+                        !permName.startsWith("com.mi.android.globallauncher.") &&
                         !permName.startsWith("com.android.launcher.")
                     ) {
                         skipDepth = 1

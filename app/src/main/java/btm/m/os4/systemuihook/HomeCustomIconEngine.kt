@@ -49,7 +49,6 @@ internal const val HOME_THEME_ICONS_BACKUP_PATH = "/data/system/theme/icons.hc_b
 internal const val HOME_CUSTOMIZED_ICONS_DIR = "/data/system/theme_magic/customized_icons"
 internal const val HOME_DEFAULT_THEME_ICONS_PATH = "/product/media/theme/default/icons"
 internal const val HOME_PROVISION_THEME_ICONS_PATH = "/product/media/theme/provision/icons"
-internal const val HOME_LAUNCHER_PACKAGE = "com.miui.home"
 
 private val ICON_PACK_INTENT_ACTIONS = listOf(
     "org.adw.launcher.THEMES",
@@ -700,6 +699,9 @@ internal object HomeCustomIconEngine {
         onProgress: (done: Int, total: Int) -> Unit,
     ): HomeCustomIconsApplyResult {
         ensureRootAvailable()
+        val launcherPackage = activeHomeLauncherProfile(
+            context.getSharedPreferences(REMOTE_PREFERENCE_GROUP, Context.MODE_PRIVATE),
+        ).packageName
 
         val catalogCache = HashMap<String, IconPackCatalog?>()
         fun catalogFor(packPkg: String): IconPackCatalog? {
@@ -951,6 +953,7 @@ internal object HomeCustomIconEngine {
                 customizedIconsStageDir = tempCustomDir,
                 clearCache = settings.clearLauncherCache,
                 restartLauncher = settings.autoRestartLauncher,
+                launcherPackage = launcherPackage,
             )
         } finally {
             runCatching { tempZip.delete() }
@@ -982,12 +985,16 @@ internal object HomeCustomIconEngine {
         return if (res.exitCode == 0 && copyTarget.isFile && copyTarget.length() > 0L) copyTarget else null
     }
 
-    fun restoreSystemIcons(clearCache: Boolean, restartLauncher: Boolean) {
+    fun restoreSystemIcons(
+        clearCache: Boolean,
+        restartLauncher: Boolean,
+        launcherPackage: String = HomeLauncherProfile.XIAOMI_SYSTEM.packageName,
+    ) {
         ensureRootAvailable()
         val script = buildString {
             append("set -e; ")
             if (restartLauncher) {
-                append("(am force-stop --user current $HOME_LAUNCHER_PACKAGE 2>/dev/null || am force-stop $HOME_LAUNCHER_PACKAGE 2>/dev/null || true); ")
+                append("(am force-stop --user current $launcherPackage 2>/dev/null || am force-stop $launcherPackage 2>/dev/null || true); ")
             }
             append("if [ -f '$HOME_THEME_ICONS_BACKUP_PATH' ]; then ")
             append("mv -f '$HOME_THEME_ICONS_BACKUP_PATH' '$HOME_THEME_ICONS_PATH'; ")
@@ -1011,11 +1018,11 @@ internal object HomeCustomIconEngine {
             append("rm -rf \"\$CDIR/.hc_manifest\" \"\$CDIR/.hc_backup\"; ")
             append("fi; ")
             if (clearCache) {
-                append("rm -rf /data/user/0/$HOME_LAUNCHER_PACKAGE/cache/* /data/user/0/$HOME_LAUNCHER_PACKAGE/code_cache/* /data/user_de/0/$HOME_LAUNCHER_PACKAGE/cache/* /data/user_de/0/$HOME_LAUNCHER_PACKAGE/code_cache/* 2>/dev/null || true; ")
+                append("rm -rf /data/user/0/$launcherPackage/cache/* /data/user/0/$launcherPackage/code_cache/* /data/user_de/0/$launcherPackage/cache/* /data/user_de/0/$launcherPackage/code_cache/* 2>/dev/null || true; ")
             }
             if (restartLauncher) {
-                append("(am force-stop --user current $HOME_LAUNCHER_PACKAGE 2>/dev/null || am force-stop $HOME_LAUNCHER_PACKAGE 2>/dev/null || true); ")
-                append("PIDS=\$(pidof $HOME_LAUNCHER_PACKAGE 2>/dev/null || true); [ -n \"\$PIDS\" ] && kill -15 \$PIDS 2>/dev/null || true; ")
+                append("(am force-stop --user current $launcherPackage 2>/dev/null || am force-stop $launcherPackage 2>/dev/null || true); ")
+                append("PIDS=\$(pidof $launcherPackage 2>/dev/null || true); [ -n \"\$PIDS\" ] && kill -15 \$PIDS 2>/dev/null || true; ")
             }
         }
         val result = runSuCommand(script)
@@ -1080,6 +1087,7 @@ internal object HomeCustomIconEngine {
         customizedIconsStageDir: File,
         clearCache: Boolean,
         restartLauncher: Boolean,
+        launcherPackage: String,
     ) {
         val expectedSize = archiveFile.length()
         require(expectedSize > 22L) { "Generated icons archive is empty" }
@@ -1090,7 +1098,7 @@ internal object HomeCustomIconEngine {
         val script = buildString {
             append("set -e; ")
             if (restartLauncher) {
-                append("(am force-stop --user current $HOME_LAUNCHER_PACKAGE 2>/dev/null || am force-stop $HOME_LAUNCHER_PACKAGE 2>/dev/null || true); ")
+                append("(am force-stop --user current $launcherPackage 2>/dev/null || am force-stop $launcherPackage 2>/dev/null || true); ")
             }
             append("mkdir -p /data/system/theme; ")
             append("if [ -f '$HOME_THEME_ICONS_PATH' ] && [ ! -f '$HOME_THEME_ICONS_BACKUP_PATH' ]; then ")
@@ -1136,11 +1144,11 @@ internal object HomeCustomIconEngine {
             append("fi; ")
 
             if (clearCache) {
-                append("rm -rf /data/user/0/$HOME_LAUNCHER_PACKAGE/cache/* /data/user/0/$HOME_LAUNCHER_PACKAGE/code_cache/* /data/user_de/0/$HOME_LAUNCHER_PACKAGE/cache/* /data/user_de/0/$HOME_LAUNCHER_PACKAGE/code_cache/* 2>/dev/null || true; ")
+                append("rm -rf /data/user/0/$launcherPackage/cache/* /data/user/0/$launcherPackage/code_cache/* /data/user_de/0/$launcherPackage/cache/* /data/user_de/0/$launcherPackage/code_cache/* 2>/dev/null || true; ")
             }
             if (restartLauncher) {
-                append("(am force-stop --user current $HOME_LAUNCHER_PACKAGE 2>/dev/null || am force-stop $HOME_LAUNCHER_PACKAGE 2>/dev/null || true); ")
-                append("PIDS=\$(pidof $HOME_LAUNCHER_PACKAGE 2>/dev/null || true); [ -n \"\$PIDS\" ] && kill -15 \$PIDS 2>/dev/null || true; ")
+                append("(am force-stop --user current $launcherPackage 2>/dev/null || am force-stop $launcherPackage 2>/dev/null || true); ")
+                append("PIDS=\$(pidof $launcherPackage 2>/dev/null || true); [ -n \"\$PIDS\" ] && kill -15 \$PIDS 2>/dev/null || true; ")
             }
         }
 

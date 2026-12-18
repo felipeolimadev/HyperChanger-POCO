@@ -17,11 +17,14 @@ internal data class WidgetSettings(
     val androidGlass: Boolean = false,
 )
 
-internal fun readWidgetSettings(p: SharedPreferences) = WidgetSettings(
+internal fun readWidgetSettings(preferences: SharedPreferences): WidgetSettings {
+    val p = homeLauncherPreferences(preferences)
+    return WidgetSettings(
     p.getBoolean(KEY_WIDGET_WHITELIST, false),
     p.getBoolean(KEY_WIDGET_STACK, false),
     p.getBoolean(KEY_WIDGET_GLASS, false),
-)
+    )
+}
 
 private fun WidgetSettings.values() = mapOf(
     KEY_WIDGET_WHITELIST to unlockHyperOs,
@@ -30,10 +33,10 @@ private fun WidgetSettings.values() = mapOf(
 )
 
 internal class WidgetSettingsStore(private val context: Context) {
-    private val local = context.getSharedPreferences(REMOTE_PREFERENCE_GROUP, Context.MODE_PRIVATE)
+    private val local = homeLauncherPreferences(context.getSharedPreferences(REMOTE_PREFERENCE_GROUP, Context.MODE_PRIVATE))
     fun read() = readWidgetSettings(local)
     fun syncRemote(service: XposedService) {
-        val remote = service.getRemotePreferences(REMOTE_PREFERENCE_GROUP)
+        val remote = homeLauncherPreferences(service.getRemotePreferences(REMOTE_PREFERENCE_GROUP), (local as? HomeProfileSharedPreferences)?.profile?.packageName)
         local.edit().apply {
             WidgetSettings().values().keys.forEach { key ->
                 if (!local.contains(key)) (remote.all[key] as? Boolean)?.let { putBoolean(key, it) }
@@ -46,12 +49,12 @@ internal class WidgetSettingsStore(private val context: Context) {
     fun update(service: XposedService?, transform: (WidgetSettings) -> WidgetSettings) {
         val value = transform(read())
         write(local, value)
-        service?.getRemotePreferences(REMOTE_PREFERENCE_GROUP)?.let { write(it, value) }
+        service?.getRemotePreferences(REMOTE_PREFERENCE_GROUP)?.let { write(homeLauncherPreferences(it, (local as? HomeProfileSharedPreferences)?.profile?.packageName), value) }
         stageNative()
     }
     private fun stageNative() = stageHomeRecentsNativeConfig(context, readHomeRecentsSettings(local))
     private fun write(p: SharedPreferences, value: WidgetSettings) {
-        p.edit().apply { value.values().forEach { (key, value) -> putBoolean(key, value) } }.apply()
+        homeLauncherPreferences(p).edit().apply { value.values().forEach { (key, value) -> putBoolean(key, value) } }.apply()
     }
 }
 

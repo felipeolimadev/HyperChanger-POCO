@@ -347,26 +347,27 @@ internal fun decodeHomeCustomApps(raw: String?): List<HomeCustomAppIconEntry> {
 private fun isValidCustomIconAssetId(id: String): Boolean =
     id.length in 1..64 && id.all { it.isLetterOrDigit() || it == '_' || it == '-' }
 
-internal fun readHomeCustomIconSettings(preferences: SharedPreferences): HomeCustomIconSettings =
-    HomeCustomIconSettings(
-        iconPackEnabled = preferences.getBoolean(KEY_HOME_CUSTOM_ICONS_PACK_ENABLED, false),
-        iconPackPackage = preferences.getString(KEY_HOME_CUSTOM_ICONS_PACK_PACKAGE, "").orEmpty(),
-        iconPackLabel = preferences.getString(KEY_HOME_CUSTOM_ICONS_PACK_LABEL, "").orEmpty(),
-        iconPackScope = HomeIconPackScope.fromId(preferences.getString(KEY_HOME_CUSTOM_ICONS_PACK_SCOPE, null)),
-        preferActivityMatch = preferences.getBoolean(KEY_HOME_CUSTOM_ICONS_PREFER_ACTIVITY, true),
-        preserveDefaultTheme = preferences.getBoolean(KEY_HOME_CUSTOM_ICONS_PRESERVE_DEFAULT, true),
-        overrideDynamicIcons = preferences.getBoolean(KEY_HOME_CUSTOM_ICONS_OVERRIDE_DYNAMIC, true),
-        disableSystemMask = preferences.getBoolean(KEY_HOME_CUSTOM_ICONS_DISABLE_SYSTEM_MASK, false),
-        writeNightModeIcons = preferences.getBoolean(KEY_HOME_CUSTOM_ICONS_WRITE_NIGHT, false),
-        nightModeDimPercent = preferences.getInt(KEY_HOME_CUSTOM_ICONS_NIGHT_DIM, 82).coerceIn(30, 100),
-        clearLauncherCache = preferences.getBoolean(KEY_HOME_CUSTOM_ICONS_CLEAR_CACHE, true),
-        autoRestartLauncher = preferences.getBoolean(KEY_HOME_CUSTOM_ICONS_AUTO_RESTART, true),
-        lastAppliedCount = preferences.getInt(KEY_HOME_CUSTOM_ICONS_LAST_COUNT, 0).coerceAtLeast(0),
-        lastAppliedAt = preferences.getLong(KEY_HOME_CUSTOM_ICONS_LAST_APPLIED_AT, 0L).coerceAtLeast(0L),
-        renderParams = HomeCustomIconRenderParams.decode(preferences.getString(KEY_HOME_CUSTOM_ICONS_RENDER_JSON, null)),
-        apps = decodeHomeCustomApps(preferences.getString(KEY_HOME_CUSTOM_ICONS_APPS_JSON, null)),
+internal fun readHomeCustomIconSettings(preferences: SharedPreferences): HomeCustomIconSettings {
+    val prefs = homeLauncherPreferences(preferences)
+    return HomeCustomIconSettings(
+        iconPackEnabled = prefs.getBoolean(KEY_HOME_CUSTOM_ICONS_PACK_ENABLED, false),
+        iconPackPackage = prefs.getString(KEY_HOME_CUSTOM_ICONS_PACK_PACKAGE, "").orEmpty(),
+        iconPackLabel = prefs.getString(KEY_HOME_CUSTOM_ICONS_PACK_LABEL, "").orEmpty(),
+        iconPackScope = HomeIconPackScope.fromId(prefs.getString(KEY_HOME_CUSTOM_ICONS_PACK_SCOPE, null)),
+        preferActivityMatch = prefs.getBoolean(KEY_HOME_CUSTOM_ICONS_PREFER_ACTIVITY, true),
+        preserveDefaultTheme = prefs.getBoolean(KEY_HOME_CUSTOM_ICONS_PRESERVE_DEFAULT, true),
+        overrideDynamicIcons = prefs.getBoolean(KEY_HOME_CUSTOM_ICONS_OVERRIDE_DYNAMIC, true),
+        disableSystemMask = prefs.getBoolean(KEY_HOME_CUSTOM_ICONS_DISABLE_SYSTEM_MASK, false),
+        writeNightModeIcons = prefs.getBoolean(KEY_HOME_CUSTOM_ICONS_WRITE_NIGHT, false),
+        nightModeDimPercent = prefs.getInt(KEY_HOME_CUSTOM_ICONS_NIGHT_DIM, 82).coerceIn(30, 100),
+        clearLauncherCache = prefs.getBoolean(KEY_HOME_CUSTOM_ICONS_CLEAR_CACHE, true),
+        autoRestartLauncher = prefs.getBoolean(KEY_HOME_CUSTOM_ICONS_AUTO_RESTART, true),
+        lastAppliedCount = prefs.getInt(KEY_HOME_CUSTOM_ICONS_LAST_COUNT, 0).coerceAtLeast(0),
+        lastAppliedAt = prefs.getLong(KEY_HOME_CUSTOM_ICONS_LAST_APPLIED_AT, 0L).coerceAtLeast(0L),
+        renderParams = HomeCustomIconRenderParams.decode(prefs.getString(KEY_HOME_CUSTOM_ICONS_RENDER_JSON, null)),
+        apps = decodeHomeCustomApps(prefs.getString(KEY_HOME_CUSTOM_ICONS_APPS_JSON, null)),
     )
-
+}
 internal fun completeHomeCustomIconPreset(values: JSONObject) {
     fun putBool(key: String, default: Boolean) {
         if (!values.has(key)) values.put(key, JSONObject().put("type", "boolean").put("value", default))
@@ -400,7 +401,7 @@ internal fun completeHomeCustomIconPreset(values: JSONObject) {
 
 internal class HomeCustomIconSettingsStore(context: Context) {
     private val app = context.applicationContext
-    private val local = app.getSharedPreferences(REMOTE_PREFERENCE_GROUP, Context.MODE_PRIVATE)
+    private val local = homeLauncherPreferences(app.getSharedPreferences(REMOTE_PREFERENCE_GROUP, Context.MODE_PRIVATE))
     val iconsDir: File get() = File(app.filesDir, HOME_CUSTOM_ICONS_DIRECTORY).apply { mkdirs() }
 
     val settings: HomeCustomIconSettings
@@ -453,18 +454,18 @@ internal class HomeCustomIconSettingsStore(context: Context) {
     }
 
     fun syncRemote(service: XposedService) {
-        write(service.getRemotePreferences(REMOTE_PREFERENCE_GROUP), settings)
+        write(homeLauncherPreferences(service.getRemotePreferences(REMOTE_PREFERENCE_GROUP), (local as? HomeProfileSharedPreferences)?.profile?.packageName), settings)
     }
 
     fun update(service: XposedService?, transform: (HomeCustomIconSettings) -> HomeCustomIconSettings): HomeCustomIconSettings {
         val next = transform(settings)
         write(local, next)
-        service?.getRemotePreferences(REMOTE_PREFERENCE_GROUP)?.let { write(it, next) }
+        service?.getRemotePreferences(REMOTE_PREFERENCE_GROUP)?.let { write(homeLauncherPreferences(it, (local as? HomeProfileSharedPreferences)?.profile?.packageName), next) }
         return next
     }
 
     private fun write(preferences: SharedPreferences, value: HomeCustomIconSettings) {
-        preferences.edit()
+        homeLauncherPreferences(preferences).edit()
             .putBoolean(KEY_HOME_CUSTOM_ICONS_PACK_ENABLED, value.iconPackEnabled)
             .putString(KEY_HOME_CUSTOM_ICONS_PACK_PACKAGE, value.iconPackPackage)
             .putString(KEY_HOME_CUSTOM_ICONS_PACK_LABEL, value.iconPackLabel)

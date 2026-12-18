@@ -277,7 +277,7 @@ internal fun HomeIconPackManagerPage(back: () -> Unit) {
     AppPage(
         tr("home_custom_icons_manage_packs", "管理图标包"),
         back,
-        restartScopes = setOf(ScopeApplication.DESKTOP),
+        restartScopes = homeLauncherRestartScopes(LocalContext.current),
     ) { padding, scroll ->
         AppList(padding, scroll, 28) {
             item(key = "pack_header_card") {

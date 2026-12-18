@@ -26,9 +26,20 @@ internal class RestartRecommendationTracker(
             val changedKeys = (snapshot.keys + current.keys).filter { snapshot[it] != current[it] }
             snapshot = current
             if (!ignoringChanges) {
-                val scopes = changedKeys.flatMap { restartScopesForPreference(group, it) }.toMutableSet()
+                val scopes = changedKeys.flatMap { key ->
+                    when {
+                        key == KEY_HOME_ACTIVE_LAUNCHER_PROFILE -> emptySet()
+                        key.startsWith(HOME_PROFILE_PREFERENCE_PREFIX) -> setOf(ScopeApplication.POCO_LAUNCHER)
+                        group == REMOTE_PREFERENCE_GROUP &&
+                            (key.startsWith("home_") || key.startsWith("dock_")) ->
+                            setOf(homeLauncherRestartScope(prefs))
+                        key.startsWith(WIDGET_SETTINGS_PREFIX) ->
+                            setOf(ScopeApplication.PERSONAL_ASSISTANT, homeLauncherRestartScope(prefs))
+                        else -> restartScopesForPreference(group, key)
+                    }
+                }.toMutableSet()
                 if (group == REMOTE_PREFERENCE_GROUP && changedKeys.any { it.startsWith("soft_glass_parameters_v3_") }
-                    && homeGlassFollowsGlobal(prefs)) scopes += ScopeApplication.DESKTOP
+                    && homeGlassFollowsGlobal(prefs)) scopes += homeLauncherRestartScope(prefs)
                 if (group == REMOTE_PREFERENCE_GROUP && changedKeys.any { it.startsWith("soft_glass_parameters_v3_") }
                     && readSidebarSettings(prefs).let { it.glass.enabled && it.useGlobal }) scopes += ScopeApplication.SECURITY_CENTER
                 if (group == REMOTE_PREFERENCE_GROUP && changedKeys.any { it.startsWith("soft_glass_parameters_v3_") }) {
@@ -64,6 +75,8 @@ internal class RestartRecommendationTracker(
 
 internal fun restartScopesForPreference(group: String, key: String): Set<ScopeApplication> {
     if (key == "initialized" || key.endsWith("_migrated") || key.contains("_migrated_v")) return emptySet()
+    if (key == KEY_HOME_ACTIVE_LAUNCHER_PROFILE) return emptySet()
+    if (key.startsWith(HOME_PROFILE_PREFERENCE_PREFIX)) return setOf(ScopeApplication.POCO_LAUNCHER)
     if (group == "settings") {
         return setOf(ScopeApplication.CAMERA, ScopeApplication.GALLERY, ScopeApplication.MEDIA_EDITOR)
     }

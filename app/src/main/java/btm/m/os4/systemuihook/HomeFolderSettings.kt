@@ -21,12 +21,15 @@ internal data class HomeFolderSettings(
     val effectiveColumns: Int get() = if (columns == HOME_FOLDER_CUSTOM_COLUMNS) customColumns else columns
 }
 
-internal fun readHomeFolderSettings(prefs: SharedPreferences) = HomeFolderSettings(
-    columns = prefs.getInt(KEY_HOME_FOLDER_COLUMNS, 0).takeIf { it == HOME_FOLDER_CUSTOM_COLUMNS || it in 4..6 } ?: 0,
-    customColumns = prefs.getInt(KEY_HOME_FOLDER_CUSTOM_COLUMNS, 3).coerceIn(1, 15),
-    rowSpacing = prefs.getInt(KEY_HOME_FOLDER_ROW_SPACING, 0).coerceIn(-20, 80),
-    rowSpacingEnabled = prefs.getBoolean(KEY_HOME_FOLDER_ROW_SPACING_ENABLED, false),
-)
+internal fun readHomeFolderSettings(preferences: SharedPreferences): HomeFolderSettings {
+    val prefs = homeLauncherPreferences(preferences)
+    return HomeFolderSettings(
+        columns = prefs.getInt(KEY_HOME_FOLDER_COLUMNS, 0).takeIf { it == HOME_FOLDER_CUSTOM_COLUMNS || it in 4..6 } ?: 0,
+        customColumns = prefs.getInt(KEY_HOME_FOLDER_CUSTOM_COLUMNS, 3).coerceIn(1, 15),
+        rowSpacing = prefs.getInt(KEY_HOME_FOLDER_ROW_SPACING, 0).coerceIn(-20, 80),
+        rowSpacingEnabled = prefs.getBoolean(KEY_HOME_FOLDER_ROW_SPACING_ENABLED, false),
+    )
+}
 
 internal class HomeFolderSettingsStore(private val context: Context) {
     private val local = context.getSharedPreferences(REMOTE_PREFERENCE_GROUP, Context.MODE_PRIVATE)
@@ -39,7 +42,7 @@ internal class HomeFolderSettingsStore(private val context: Context) {
     }
 
     fun syncRemote(service: XposedService) {
-        val remote = service.getRemotePreferences(REMOTE_PREFERENCE_GROUP)
+        val remote = homeLauncherPreferences(service.getRemotePreferences(REMOTE_PREFERENCE_GROUP), (local as? HomeProfileSharedPreferences)?.profile?.packageName)
         // Older remote snapshots carry only the preset. Preserve newly saved local values
         // until this version has synchronized their keys for the first time.
         settings = HomeFolderSettings(
@@ -67,7 +70,7 @@ internal class HomeFolderSettingsStore(private val context: Context) {
             rowSpacing = updated.rowSpacing.coerceIn(-20, 80),
         )
         write(local, settings)
-        service?.getRemotePreferences(REMOTE_PREFERENCE_GROUP)?.let { write(it, settings) }
+        service?.getRemotePreferences(REMOTE_PREFERENCE_GROUP)?.let { write(homeLauncherPreferences(it, (local as? HomeProfileSharedPreferences)?.profile?.packageName), settings) }
         return stageHomeRecentsNativeConfig(
             context,
             readHomeRecentsSettings(local),
@@ -78,7 +81,7 @@ internal class HomeFolderSettingsStore(private val context: Context) {
     }
 
     private fun write(prefs: SharedPreferences, value: HomeFolderSettings) {
-        prefs.edit()
+        homeLauncherPreferences(prefs).edit()
             .putInt(KEY_HOME_FOLDER_COLUMNS, value.columns)
             .putInt(KEY_HOME_FOLDER_CUSTOM_COLUMNS, value.customColumns)
             .putInt(KEY_HOME_FOLDER_ROW_SPACING, value.rowSpacing)

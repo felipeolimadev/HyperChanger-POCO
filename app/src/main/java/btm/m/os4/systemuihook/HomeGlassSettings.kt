@@ -16,7 +16,8 @@ internal data class HomeGlassSurfaceSettings(
     val dockSource: DockGlassParameterSource = DockGlassParameterSource.SYSTEM_DEFAULT,
 )
 
-internal fun readHomeGlassSurface(p: SharedPreferences, dock: Boolean): HomeGlassSurfaceSettings {
+internal fun readHomeGlassSurface(preferences: SharedPreferences, dock: Boolean): HomeGlassSurfaceSettings {
+    val p = homeLauncherPreferences(preferences)
     val prefix = if (dock) DOCK_GLASS_PREFIX else HOME_GLASS_PREFIX
     val source = if (p.contains(DOCK_GLASS_PREFIX + "source")) {
         DockGlassParameterSource.entries.getOrNull(p.getInt(DOCK_GLASS_PREFIX + "source", 0))
@@ -38,7 +39,8 @@ internal fun SoftGlassSettings.homeNativeRecord(enabled: Boolean): HomeGlassNati
         softGlassParameters.map { glass.adjustments[it.key] ?: if (it.key == "darker") -100 else 0 })
 }
 
-internal fun resolveHomeGlassNativeSettings(p: SharedPreferences): HomeGlassNativeSettings {
+internal fun resolveHomeGlassNativeSettings(preferences: SharedPreferences): HomeGlassNativeSettings {
+    val p = homeLauncherPreferences(preferences)
     val global = readSoftGlassSettings(p)
     fun record(dock: Boolean, enabled: Boolean): HomeGlassNativeRecord {
         val selected = readHomeGlassSurface(p, dock)
@@ -55,22 +57,25 @@ internal fun resolveHomeGlassNativeSettings(p: SharedPreferences): HomeGlassNati
     return HomeGlassNativeSettings(desktop, if (dockEnabled) record(true, true) else desktop)
 }
 
-internal fun homeGlassFollowsGlobal(p: SharedPreferences): Boolean =
-    (p.getBoolean(KEY_HOME_MATERIAL_ENABLED, false) && readHomeGlassSurface(p, false).useGlobal) ||
+internal fun homeGlassFollowsGlobal(preferences: SharedPreferences): Boolean {
+    val p = homeLauncherPreferences(preferences)
+    return (p.getBoolean(KEY_HOME_MATERIAL_ENABLED, false) && readHomeGlassSurface(p, false).useGlobal) ||
         (p.getBoolean(KEY_DOCK_ENABLED, false) && p.getInt(KEY_DOCK_MATERIAL, 1) == 2 &&
             readHomeGlassSurface(p, true).dockSource == DockGlassParameterSource.GLOBAL)
+}
 
 internal fun stageGlobalHomeGlass(context: Context) {
-    val p = context.getSharedPreferences(REMOTE_PREFERENCE_GROUP, Context.MODE_PRIVATE)
+    val p = homeLauncherPreferences(context.getSharedPreferences(REMOTE_PREFERENCE_GROUP, Context.MODE_PRIVATE))
     if (homeGlassFollowsGlobal(p) || shortcutMenuFollowsGlobal(p)) stageHomeRecentsNativeConfig(context, readHomeRecentsSettings(p))
 }
 
-internal class HomeGlassSettingsStore(private val local: SharedPreferences) {
+internal class HomeGlassSettingsStore(localPreferences: SharedPreferences) {
+    private val local = homeLauncherPreferences(localPreferences)
     constructor(context: Context) : this(context.getSharedPreferences(REMOTE_PREFERENCE_GROUP, Context.MODE_PRIVATE))
 
     fun read(dock: Boolean) = readHomeGlassSurface(local, dock)
 
-    fun syncRemote(service: XposedService) = syncPreferences(service.getRemotePreferences(REMOTE_PREFERENCE_GROUP))
+    fun syncRemote(service: XposedService) = syncPreferences(homeLauncherPreferences(service.getRemotePreferences(REMOTE_PREFERENCE_GROUP), (local as? HomeProfileSharedPreferences)?.profile?.packageName))
 
     internal fun syncPreferences(remote: SharedPreferences) {
         // A saved local legacy choice wins over a stale remote source during migration.
@@ -90,12 +95,12 @@ internal class HomeGlassSettingsStore(private val local: SharedPreferences) {
     fun update(service: XposedService?, dock: Boolean, transform: (HomeGlassSurfaceSettings) -> HomeGlassSurfaceSettings) {
         val value = transform(read(dock)).let { it.copy(glass = it.glass.normalized()) }
         write(local, dock, value)
-        service?.getRemotePreferences(REMOTE_PREFERENCE_GROUP)?.let { write(it, dock, value) }
+        service?.getRemotePreferences(REMOTE_PREFERENCE_GROUP)?.let { write(homeLauncherPreferences(it, (local as? HomeProfileSharedPreferences)?.profile?.packageName), dock, value) }
     }
 
     private fun write(p: SharedPreferences, dock: Boolean, value: HomeGlassSurfaceSettings) {
         val prefix = if (dock) DOCK_GLASS_PREFIX else HOME_GLASS_PREFIX
-        p.edit().apply {
+        homeLauncherPreferences(p).edit().apply {
             putBoolean(prefix + "use_global", if (dock) value.dockSource == DockGlassParameterSource.GLOBAL else value.useGlobal)
             if (dock) putInt(prefix + "source", value.dockSource.ordinal)
             // Only glass controls belong to the launcher; View backdrop controls are excluded.

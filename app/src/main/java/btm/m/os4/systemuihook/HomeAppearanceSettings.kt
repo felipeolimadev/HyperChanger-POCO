@@ -29,14 +29,17 @@ internal data class HomeAppearanceSettings(
     val blur: Int = 0,
 )
 
-internal fun readHomeAppearance(p: SharedPreferences) = HomeAppearanceSettings(
-    p.getInt(ICON, 0).coerceIn(-1000, 1000),
-    p.getInt(RADIUS, 0).coerceIn(-100, 100),
-    p.getInt(BLUR, 0).coerceIn(-100, 100),
-)
+internal fun readHomeAppearance(preferences: SharedPreferences): HomeAppearanceSettings {
+    val p = homeLauncherPreferences(preferences)
+    return HomeAppearanceSettings(
+        p.getInt(ICON, 0).coerceIn(-1000, 1000),
+        p.getInt(RADIUS, 0).coerceIn(-100, 100),
+        p.getInt(BLUR, 0).coerceIn(-100, 100),
+    )
+}
 
 internal class HomeAppearanceStore(private val context: Context) {
-    private val local = context.getSharedPreferences(REMOTE_PREFERENCE_GROUP, Context.MODE_PRIVATE)
+    private val local = homeLauncherPreferences(context.getSharedPreferences(REMOTE_PREFERENCE_GROUP, Context.MODE_PRIVATE))
     val settings get() = readHomeAppearance(local)
 
     fun observe(changed: (HomeAppearanceSettings) -> Unit): () -> Unit {
@@ -50,7 +53,7 @@ internal class HomeAppearanceStore(private val context: Context) {
 
     fun syncRemote(service: XposedService) {
         val value = settings
-        service.getRemotePreferences(REMOTE_PREFERENCE_GROUP).edit()
+        homeLauncherPreferences(service.getRemotePreferences(REMOTE_PREFERENCE_GROUP), (local as? HomeProfileSharedPreferences)?.profile?.packageName).edit()
             .putInt(ICON, value.iconTenths).putInt(RADIUS, value.radius)
             .putInt(BLUR, value.blur).apply()
     }

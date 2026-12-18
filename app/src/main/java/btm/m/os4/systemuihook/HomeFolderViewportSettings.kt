@@ -22,13 +22,24 @@ internal data class HomeFolderViewportSettings(
     val edgeBlur: Boolean = false,
 )
 
-internal fun readHomeFolderViewport(preferences: SharedPreferences) = HomeFolderViewportSettings(
-    fullscreenBlur = readHomeFolderFullscreenBlur(preferences),
-    edgeBlur = preferences.getBoolean(KEY_EDGE_BLUR, false),
-)
+internal fun readHomeFolderViewport(preferences: SharedPreferences): HomeFolderViewportSettings {
+    val prefs = homeLauncherPreferences(preferences)
+    return HomeFolderViewportSettings(
+        fullscreenBlur = readHomeFolderFullscreenBlur(prefs),
+        edgeBlur = prefs.getBoolean(KEY_EDGE_BLUR, false),
+    )
+}
 
-internal class HomeFolderViewportSettingsStore(private val context: Context) {
-    private val local = context.getSharedPreferences(REMOTE_PREFERENCE_GROUP, Context.MODE_PRIVATE)
+internal class HomeFolderViewportSettingsStore(
+    private val context: Context,
+    private val profile: HomeLauncherProfile = activeHomeLauncherProfile(
+        context.getSharedPreferences(REMOTE_PREFERENCE_GROUP, Context.MODE_PRIVATE),
+    ),
+) {
+    private val local = homeLauncherPreferences(
+        context.getSharedPreferences(REMOTE_PREFERENCE_GROUP, Context.MODE_PRIVATE),
+        profile.packageName,
+    )
     val settings get() = readHomeFolderViewport(local)
 
     fun observe(onChanged: (HomeFolderViewportSettings) -> Unit): () -> Unit {
@@ -41,17 +52,17 @@ internal class HomeFolderViewportSettingsStore(private val context: Context) {
     }
 
     fun syncRemote(service: XposedService) {
-        write(service.getRemotePreferences(REMOTE_PREFERENCE_GROUP), settings)
+        write(homeLauncherPreferences(service.getRemotePreferences(REMOTE_PREFERENCE_GROUP), profile.packageName), settings)
     }
 
     fun update(service: XposedService?, settings: HomeFolderViewportSettings): Boolean {
         write(local, settings)
         service?.let { syncRemote(it) }
-        return stageHomeRecentsNativeConfig(context, readHomeRecentsSettings(local))
+        return stageHomeRecentsNativeConfig(context, readHomeRecentsSettings(local), targetPackageName = profile.packageName)
     }
 
     private fun write(preferences: SharedPreferences, settings: HomeFolderViewportSettings) {
-        preferences.edit()
+        homeLauncherPreferences(preferences, profile.packageName).edit()
             .putHomeFolderFullscreenBlur(settings.fullscreenBlur)
             .putBoolean(KEY_EDGE_BLUR, settings.edgeBlur)
             .apply()
@@ -74,12 +85,17 @@ internal fun completeHomeFolderViewportPreset(values: JSONObject) {
 internal fun HomeFolderViewportPreferences(onChanged: () -> Unit) {
     val context = LocalContext.current
     val service by HookApplication.service.collectAsStateWithLifecycle()
-    val store = remember(context) { HomeFolderViewportSettingsStore(context) }
+    val basePreferences = remember(context) {
+        context.getSharedPreferences(REMOTE_PREFERENCE_GROUP, Context.MODE_PRIVATE)
+    }
+    var profile by remember(basePreferences) { mutableStateOf(activeHomeLauncherProfile(basePreferences)) }
+    val store = remember(context, profile) { HomeFolderViewportSettingsStore(context, profile) }
     var settings by remember(store) { mutableStateOf(store.settings) }
     DisposableEffect(store) {
         val unsubscribe = store.observe { settings = it }
         onDispose(unsubscribe)
     }
+    HomeLauncherProfileSelector(profile) { selected -> profile = selected; onChanged() }
     fun update(value: HomeFolderViewportSettings) {
         if (store.update(service, value)) onChanged()
         else Toast.makeText(context, tr("写入桌面配置失败，请检查 Root 权限",

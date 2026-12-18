@@ -8,7 +8,8 @@ internal const val KEY_HOME_FOLDER_FULLSCREEN_BLUR = "home_folder_fullscreen_blu
 internal val homeFolderFullscreenBlurRange = -96..64
 
 internal fun readHomeFolderFullscreenBlur(preferences: SharedPreferences): Int =
-    preferences.getInt(KEY_HOME_FOLDER_FULLSCREEN_BLUR, 0).coerceIn(homeFolderFullscreenBlurRange)
+    homeLauncherPreferences(preferences).getInt(KEY_HOME_FOLDER_FULLSCREEN_BLUR, 0)
+        .coerceIn(homeFolderFullscreenBlurRange)
 
 internal fun SharedPreferences.Editor.putHomeFolderFullscreenBlur(value: Int): SharedPreferences.Editor =
     putInt(KEY_HOME_FOLDER_FULLSCREEN_BLUR, value.coerceIn(homeFolderFullscreenBlurRange))

@@ -40,15 +40,19 @@ internal data class ShortcutMenuNative(
     val glass: HomeGlassNativeRecord = HomeGlassNativeRecord(),
 )
 
-internal fun readShortcutMenu(p: SharedPreferences) = HomeShortcutMenuSettings(
+internal fun readShortcutMenu(preferences: SharedPreferences): HomeShortcutMenuSettings {
+    val p = homeLauncherPreferences(preferences)
+    return HomeShortcutMenuSettings(
     p.getInt(PREFIX + "blur", 0).coerceIn(-100, 100),
     p.getInt(PREFIX + "dim", 100).coerceIn(0, 100),
     p.getInt(PREFIX + "material", 0).coerceIn(0, 1),
     p.getInt(PREFIX + "source", 0).coerceIn(0, 2),
     readSoftGlassSettings(p, GLASS),
-)
+    )
+}
 
-internal fun resolveShortcutMenu(p: SharedPreferences): ShortcutMenuNative {
+internal fun resolveShortcutMenu(preferences: SharedPreferences): ShortcutMenuNative {
+    val p = homeLauncherPreferences(preferences)
     val s = readShortcutMenu(p)
     val record = when {
         s.material == 0 -> HomeGlassNativeRecord()
@@ -59,7 +63,8 @@ internal fun resolveShortcutMenu(p: SharedPreferences): ShortcutMenuNative {
     return ShortcutMenuNative(s.blur, s.dim, record)
 }
 
-internal fun shortcutMenuFollowsGlobal(p: SharedPreferences): Boolean {
+internal fun shortcutMenuFollowsGlobal(preferences: SharedPreferences): Boolean {
+    val p = homeLauncherPreferences(preferences)
     val s = readShortcutMenu(p)
     return s.material == 1 && (s.source == 0 || s.source == 1 && readHomeGlassSurface(p, false).useGlobal)
 }
@@ -84,7 +89,7 @@ internal fun completeShortcutMenuPreset(values: JSONObject) {
 }
 
 internal class ShortcutMenuStore(private val context: Context) {
-    private val local = context.getSharedPreferences(REMOTE_PREFERENCE_GROUP, Context.MODE_PRIVATE)
+    private val local = homeLauncherPreferences(context.getSharedPreferences(REMOTE_PREFERENCE_GROUP, Context.MODE_PRIVATE))
     val settings get() = readShortcutMenu(local)
 
     fun observe(changed: (HomeShortcutMenuSettings) -> Unit): () -> Unit {
@@ -97,10 +102,10 @@ internal class ShortcutMenuStore(private val context: Context) {
     }
 
     private fun write(p: SharedPreferences, value: HomeShortcutMenuSettings) {
-        p.edit().apply { value.fields().forEach { (key, v) -> putInt(key, v) } }.apply()
+        homeLauncherPreferences(p).edit().apply { value.fields().forEach { (key, v) -> putInt(key, v) } }.apply()
     }
 
-    fun syncRemote(service: XposedService) = write(service.getRemotePreferences(REMOTE_PREFERENCE_GROUP), settings)
+    fun syncRemote(service: XposedService) = write(homeLauncherPreferences(service.getRemotePreferences(REMOTE_PREFERENCE_GROUP), (local as? HomeProfileSharedPreferences)?.profile?.packageName), settings)
 
     fun update(service: XposedService?, value: HomeShortcutMenuSettings): Boolean {
         write(local, value.copy(glass = value.glass.normalized()))
@@ -124,7 +129,7 @@ internal fun HomeShortcutMenuPage(back: () -> Unit, changed: () -> Unit) {
         else Toast.makeText(context, tr("写入桌面配置失败，请检查 Root 权限",
             "写入桌面配置失败，请检查 Root 权限"), Toast.LENGTH_LONG).show()
     }
-    AppPage(tr("长按快捷菜单", "长按快捷菜单"), back, restartScopes = setOf(ScopeApplication.DESKTOP)) { padding, scroll ->
+    AppPage(tr("长按快捷菜单", "长按快捷菜单"), back, restartScopes = homeLauncherRestartScopes(LocalContext.current)) { padding, scroll ->
         AppList(padding, scroll) {
             item {
                 Group(tr("全屏背景", "全屏背景")) {

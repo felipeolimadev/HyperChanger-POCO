@@ -491,10 +491,17 @@ class HyperSystemUiModule : XposedModule() {
         }
 
         // ---- Predictive back-to-home ----
-        runCatching {
-            PredictiveBackToHomeHook.install(this, loader, prefs)
-        }.onFailure { error ->
-            btm.m.os4.systemuihook.HookModuleLogger.log(this, Log.ERROR, TAG, "Could not install predictive back-to-home hook", error)
+        if (activeHomeLauncherProfile(prefs) == HomeLauncherProfile.XIAOMI_SYSTEM) {
+            runCatching {
+                PredictiveBackToHomeHook.install(this, loader, prefs)
+            }.onFailure { error ->
+                btm.m.os4.systemuihook.HookModuleLogger.log(this, Log.ERROR, TAG, "Could not install predictive back-to-home hook", error)
+            }
+        } else {
+            btm.m.os4.systemuihook.HookModuleLogger.log(
+                this, Log.INFO, TAG,
+                "POCO profile selected; predictive back-to-home hook remains disabled pending launcher-specific audit",
+            )
         }
 
         // ---- Small window ----
@@ -1153,9 +1160,11 @@ class HyperSystemUiModule : XposedModule() {
                 .onFailure { error -> btm.m.os4.systemuihook.HookModuleLogger.log(this, Log.ERROR, TAG, "Could not install NetEase rear mini player hooks", error) }
             return
         }
-        if (param.packageName == "com.miui.home") {
-            val solidified = HomeApkSolidifier.isHomeSolidified(param.applicationInfo.sourceDir)
-            if (!solidified) {
+        val launcherProfile = HomeLauncherProfile.forPackage(param.packageName)
+        if (launcherProfile != null) {
+            val solidified = launcherProfile.solidificationEnabled &&
+                HomeApkSolidifier.isHomeSolidified(param.applicationInfo.sourceDir, param.packageName)
+            if (launcherProfile == HomeLauncherProfile.XIAOMI_SYSTEM && !solidified) {
                 runCatching {
                     HomeLaunchAnimationHook.installLauncherTapTracker(this, param.defaultClassLoader)
                 }.onFailure { error ->
@@ -1163,7 +1172,8 @@ class HyperSystemUiModule : XposedModule() {
                 }
             }
             runCatching {
-                val preferences = getRemotePreferences(REMOTE_PREFERENCE_GROUP)
+                val basePreferences = getRemotePreferences(REMOTE_PREFERENCE_GROUP)
+                val preferences = homeLauncherPreferences(basePreferences, param.packageName)
                 syncHomeRecentsNativeConfig(
                     param, readHomeRecentsSettings(preferences), readHomeFolderSettings(preferences), readHomeMaterialSettings(preferences), readHomeNativeDockSettings(preferences), readHomeMultiSplitSettings(preferences), resolveHomeGlassNativeSettings(preferences), readWidgetSettings(preferences),
                     folderViewport = readHomeFolderViewport(preferences),
@@ -1172,7 +1182,7 @@ class HyperSystemUiModule : XposedModule() {
                     menu = resolveShortcutMenu(preferences),
                 )
             }.onFailure { error ->
-                btm.m.os4.systemuihook.HookModuleLogger.log(this, Log.ERROR, TAG, "Could not sync native desktop recents config", error)
+                btm.m.os4.systemuihook.HookModuleLogger.log(this, Log.ERROR, TAG, "Could not sync native desktop config for ${param.packageName}", error)
             }
             return
         }
@@ -1361,10 +1371,17 @@ class HyperSystemUiModule : XposedModule() {
                             installFocusIslandWhitelistSystemUiHooks(param.defaultClassLoader, preferences)
                     }
                     if (param.packageName == SYSTEM_UI) {
-                        runCatching {
-                            HomeLaunchAnimationHook.install(this, param.defaultClassLoader, preferences)
-                        }.onFailure { error ->
-                            btm.m.os4.systemuihook.HookModuleLogger.log(this, Log.ERROR, TAG, "Could not install Home launch animation hook", error)
+                        if (activeHomeLauncherProfile(preferences) == HomeLauncherProfile.XIAOMI_SYSTEM) {
+                            runCatching {
+                                HomeLaunchAnimationHook.install(this, param.defaultClassLoader, preferences)
+                            }.onFailure { error ->
+                                btm.m.os4.systemuihook.HookModuleLogger.log(this, Log.ERROR, TAG, "Could not install Home launch animation hook", error)
+                            }
+                        } else {
+                            btm.m.os4.systemuihook.HookModuleLogger.log(
+                                this, Log.INFO, TAG,
+                                "POCO profile selected; Home launch animation hook remains disabled pending launcher-specific audit",
+                            )
                         }
                         notificationHooks.installNotificationRestrictions(param.defaultClassLoader, preferences)
                         notificationHooks.installNotificationTextHooks(param.defaultClassLoader, preferences)

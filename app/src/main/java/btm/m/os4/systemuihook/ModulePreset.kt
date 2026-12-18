@@ -132,6 +132,7 @@ object ModulePresetCodec {
                 completeImmersiveNotificationExtensionsPreset(values)
                 completeDockRevealPreset(values)
                 completeHomeFolderViewportPreset(values)
+                completeHomeLauncherProfilePreset(values)
                 completeHomeAppearancePreset(values)
                 completeShortcutMenuPreset(values)
                 completeGalleryPhotoHookPreset(values)
@@ -274,6 +275,7 @@ object ModulePresetCodec {
                 completeImmersiveNotificationExtensionsPreset(values)
                 completeDockRevealPreset(values)
                 completeHomeFolderViewportPreset(values)
+                completeHomeLauncherProfilePreset(values)
                 completeHomeAppearancePreset(values)
                 completeShortcutMenuPreset(values)
                 completeGalleryPhotoHookPreset(values)
@@ -421,6 +423,7 @@ object ModulePresetCodec {
                 completeImmersiveNotificationExtensionsPreset(values)
                 completeDockRevealPreset(values)
                 completeHomeFolderViewportPreset(values)
+                completeHomeLauncherProfilePreset(values)
                 completeHomeAppearancePreset(values)
                 completeShortcutMenuPreset(values)
                 completeGalleryPhotoHookPreset(values)
@@ -499,7 +502,8 @@ object ModulePresetCodec {
         // Older presets omitted settings that existed only in remote preferences.
         if (replace) preferences.all.keys.filter {
             !isExcludedFromModulePreset(it) && !values.has(it) &&
-                !(preserveMissingNavigation && isAppNavigationPreference(it))
+                !(preserveMissingNavigation && isAppNavigationPreference(it)) &&
+                !it.startsWith(HOME_PROFILE_PREFERENCE_PREFIX)
         }.forEach(editor::remove)
         values.keys().forEach { key ->
             if (isExcludedFromModulePreset(key)) return@forEach

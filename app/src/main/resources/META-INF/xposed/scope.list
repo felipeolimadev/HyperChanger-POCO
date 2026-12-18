@@ -1,6 +1,7 @@
 com.android.systemui
 system
 com.miui.home
+com.mi.android.globallauncher
 com.miui.miwallpaper
 miui.systemui.plugin
 com.miui.aod

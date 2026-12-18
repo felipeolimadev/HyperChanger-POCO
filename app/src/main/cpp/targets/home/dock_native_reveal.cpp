@@ -373,8 +373,7 @@ void *worker(void *) {
     bool attempted = false;
     uint64_t previous_id = 0, previous_end = 0;
     for (;;) {
-        const std::string path = "/data/user/" + std::to_string(getuid()/100000)
-            + "/com.miui.home/files/hyperdock-reveal-duration";
+        const std::string path = hc_launcher_file_path("hyperdock-reveal-duration");
         std::ifstream config(path);
         std::string mode;
         bool parsed = false;

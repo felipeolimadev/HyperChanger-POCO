@@ -21,7 +21,7 @@ internal fun WidgetsPage(back: () -> Unit) {
         settings = store.read()
     }
     AppPage(tr("小部件", "小部件"), back,
-        restartScopes = setOf(ScopeApplication.PERSONAL_ASSISTANT, ScopeApplication.DESKTOP),
+        restartScopes = setOf(ScopeApplication.PERSONAL_ASSISTANT) + homeLauncherRestartScopes(LocalContext.current),
         restartEnabled = service != null,
     ) { padding, scroll ->
         AppList(padding, scroll, 28) {

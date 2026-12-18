@@ -283,7 +283,7 @@ internal fun HomeLaunchAnimationParametersPage(openPresets: () -> Unit, back: ()
     AppPage(
         tr("homeLaunchCurveAdvancedTitle", "动画曲线高级设置"),
         back,
-        restartScopes = setOf(ScopeApplication.DESKTOP),
+        restartScopes = homeLauncherRestartScopes(LocalContext.current),
         header = {
             SoftGlassHeaderTabs(
                 listOf(
@@ -622,7 +622,7 @@ internal fun HomeLaunchAnimationPresetsPage(back: () -> Unit) {
     AppPage(
         tr("homeLaunchCurvePresetLibraryTitle", "动画曲线预设库"),
         back,
-        restartScopes = setOf(ScopeApplication.DESKTOP),
+        restartScopes = homeLauncherRestartScopes(LocalContext.current),
     ) { padding, scroll ->
         AppList(padding, scroll, 28) {
             item {

@@ -4,14 +4,14 @@
 #include <unistd.h>
 #include <cstdio>
 #include <cstdarg>
+#include "launcher_target.h"
 
 // Launcher-owned file, published atomically with UID/SELinux label by the existing transport.
 // No symbol/RVA or target ABI changes. Missing flag preserves existing installations.
 inline unsigned hc_native_flags() {
-    char path[128];
-    std::snprintf(path, sizeof(path), "/data/user/%u/com.miui.home/files/hyperchanger-safety",
-                  static_cast<unsigned>(getuid() / 100000));
-    FILE *file = std::fopen(path, "r");
+    const std::string path = hc_launcher_file_path("hyperchanger-safety");
+    if (path.empty()) return 0;
+    FILE *file = std::fopen(path.c_str(), "r");
     if (file == nullptr) return 0;
     const int value = std::fgetc(file);
     std::fclose(file);

@@ -23,10 +23,11 @@ jobs:
           distribution: temurin
           cache: gradle
 
-      - name: Install Android NDK r30
+      - name: Install Android SDK 37 and native build tools
         uses: android-actions/setup-android@v3
         with:
-          packages: 'ndk;30.0.16248370'
+          cmdline-tools-version: '16111833'
+          packages: 'platform-tools platforms;android-37.0 ndk;30.0.16248370 cmake;3.22.1'
 
       - name: Verify Android NDK
         shell: bash
@@ -58,7 +59,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build with Gradle
-        run: ./gradlew --no-daemon --stacktrace assembleDebug
+        run: ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleDebug
 
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4

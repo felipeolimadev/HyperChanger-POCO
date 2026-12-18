@@ -1412,12 +1412,12 @@ private fun Root(
             if (previousMusicWhitelist != musicWhitelist) {
                 markRestartTargets(setOf(ScopeApplication.SUBSCREEN_CENTER))
             }
-            if (previousDockSettings != dockSettings) markRestartTargets(setOf(ScopeApplication.DESKTOP))
+            if (previousDockSettings != dockSettings) markRestartTargets(homeLauncherRestartScopes(context))
             if (previousHomeFolderViewport != readHomeFolderViewport(preferences)) {
-                markRestartTargets(setOf(ScopeApplication.DESKTOP))
+                markRestartTargets(homeLauncherRestartScopes(context))
             }
             if (previousHomeRecentsSettings != homeRecentsSettings || previousHomeMultiSplitSettings != homeMultiSplitSettings || previousHomeFolderSettings != homeFolderSettings || previousHomeMaterialSettings != homeMaterialSettings) {
-                markRestartTargets(setOf(ScopeApplication.DESKTOP))
+                markRestartTargets(homeLauncherRestartScopes(context))
             }
             Toast.makeText(context, tr("预设已导入", "预设已导入"), Toast.LENGTH_SHORT).show()
         }.onFailure {
@@ -1624,7 +1624,19 @@ private fun Root(
         CompositionLocalProvider(
             LocalLanguageChanged provides { languageRevision++ },
             LocalNotificationSettingsChanged provides { markRestartTargets(setOf(ScopeApplication.SYSTEM_UI)) },
-            LocalDesktopSettingsChanged provides { markRestartTargets(setOf(ScopeApplication.DESKTOP)) },
+            LocalDesktopSettingsChanged provides {
+                dockStore.reload()
+                dockSettings = dockStore.settings
+                homeRecentsStore.reload()
+                homeRecentsSettings = homeRecentsStore.settings
+                homeMultiSplitStore.reload()
+                homeMultiSplitSettings = homeMultiSplitStore.settings
+                homeFolderStore.reload()
+                homeFolderSettings = homeFolderStore.settings
+                homeMaterialStore.reload()
+                homeMaterialSettings = homeMaterialStore.settings
+                markRestartTargets(homeLauncherRestartScopes(context))
+            },
             LocalXiaoAiSettingsChanged provides { markRestartTargets(setOf(ScopeApplication.SUPER_XIAOAI)) },
         ) {
         AnimatedContent(
@@ -1710,14 +1722,14 @@ private fun Root(
                 val before = dockStore.settings
                 dockStore.update(service, transform)
                 dockSettings = dockStore.settings
-                if (before != dockSettings) markRestartTargets(setOf(ScopeApplication.DESKTOP))
+                if (before != dockSettings) markRestartTargets(homeLauncherRestartScopes(context))
             },
             updateHomeRecents = { transform ->
                 val before = homeRecentsStore.settings
                 val staged = homeRecentsStore.update(service, transform)
                 homeRecentsSettings = homeRecentsStore.settings
                 if (staged && before != homeRecentsSettings) {
-                    markRestartTargets(setOf(ScopeApplication.DESKTOP))
+                    markRestartTargets(homeLauncherRestartScopes(context))
                 } else if (!staged) {
                     Toast.makeText(context, tr("写入桌面配置失败，请检查 Root 权限", "写入桌面配置失败，请检查 Root 权限"), Toast.LENGTH_LONG).show()
                 }
@@ -1727,7 +1739,7 @@ private fun Root(
                 val staged = homeFolderStore.update(service, transform)
                 homeFolderSettings = homeFolderStore.settings
                 if (staged && before != homeFolderSettings) {
-                    markRestartTargets(setOf(ScopeApplication.DESKTOP))
+                    markRestartTargets(homeLauncherRestartScopes(context))
                 } else if (!staged) {
                     Toast.makeText(context, tr("写入桌面配置失败，请检查 Root 权限", "写入桌面配置失败，请检查 Root 权限"), Toast.LENGTH_LONG).show()
                 }
@@ -1736,7 +1748,7 @@ private fun Root(
                 val before = homeMaterialStore.settings
                 val staged = homeMaterialStore.update(service, transform)
                 homeMaterialSettings = homeMaterialStore.settings
-                if (staged && before != homeMaterialSettings) markRestartTargets(setOf(ScopeApplication.DESKTOP))
+                if (staged && before != homeMaterialSettings) markRestartTargets(homeLauncherRestartScopes(context))
                 else if (!staged) Toast.makeText(context, tr("写入桌面配置失败，请检查 Root 权限", "写入桌面配置失败，请检查 Root 权限"), Toast.LENGTH_LONG).show()
             },
             updateCamera = { transform ->
@@ -4939,12 +4951,15 @@ private fun ScopeRestartCheckboxes(
 private fun Desktop(
     openPage: (PageId) -> Unit,
     back: () -> Unit,
-) = AppPage(tr("桌面", "桌面"), back, restartScopes = setOf(ScopeApplication.DESKTOP)) { padding, scroll ->
+) = AppPage(tr("桌面", "桌面"), back, restartScopes = homeLauncherRestartScopes(LocalContext.current)) { padding, scroll ->
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val activeProfile = activeHomeLauncherProfile(context.getSharedPreferences(REMOTE_PREFERENCE_GROUP, Context.MODE_PRIVATE))
     var solidifyBusy by remember { mutableStateOf(false) }
     var solidifyStatus by remember { mutableStateOf<String?>(null) }
-    val isHomeSolidified = remember(solidifyStatus) { HomeApkSolidifier.isHomeSolidified(context) }
+    val isHomeSolidified = remember(solidifyStatus, activeProfile) {
+        HomeApkSolidifier.isHomeSolidified(context, activeProfile.packageName)
+    }
     var showDesktopVersionNotice by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         if (!isDesktopVersionNoticeDismissed(context)) {
@@ -4986,7 +5001,7 @@ private fun Desktop(
                 )
             }
         }
-        item {
+        if (HOME_SOLIDIFIER_ENABLED_IN_TEST_BUILD && activeProfile.solidificationEnabled) item {
             Card(Modifier.fillMaxWidth(), cornerRadius = 22.5.dp) {
                 SharedViewArrowPreference(
                     title = if (isHomeSolidified) {
@@ -5004,7 +5019,7 @@ private fun Desktop(
                         solidifyBusy = true
                         solidifyStatus = tr("home_solidify_running", "正在固化修补桌面 APK...")
                         scope.launch(Dispatchers.IO) {
-                            val result = HomeApkSolidifier.solidifyAndInstall(context) { step ->
+                            val result = HomeApkSolidifier.solidifyAndInstall(context, activeProfile.packageName) { step ->
                                 scope.launch(Dispatchers.Main) { solidifyStatus = step }
                             }
                             withContext(Dispatchers.Main) {
@@ -5016,6 +5031,17 @@ private fun Desktop(
                     },
                 )
             }
+        } else item {
+            Card(Modifier.fillMaxWidth(), cornerRadius = 22.5.dp) {
+                Text(
+                    tr(
+                        "home_solidify_disabled_test_build",
+                        "Solidification is disabled in this first test build. The launcher APK will not be modified or replaced.",
+                    ),
+                    modifier = Modifier.padding(16.dp),
+                    style = MiuixTheme.textStyles.body2,
+                )
+            }
         }
     }
 }
@@ -5025,7 +5051,7 @@ private fun DesktopFolderPage(
     homeFolderSettings: HomeFolderSettings,
     updateHomeFolder: ((HomeFolderSettings) -> HomeFolderSettings) -> Unit,
     back: () -> Unit,
-) = AppPage(tr("文件夹", "文件夹"), back, restartScopes = setOf(ScopeApplication.DESKTOP)) { padding, scroll ->
+) = AppPage(tr("文件夹", "文件夹"), back, restartScopes = homeLauncherRestartScopes(LocalContext.current)) { padding, scroll ->
     AppList(padding, scroll) {
         item {
             Group(tr("文件夹", "文件夹")) {
@@ -5080,7 +5106,7 @@ private fun DesktopDockPage(
     homeMaterialSettings: HomeMaterialSettings,
     updateHomeMaterial: ((HomeMaterialSettings) -> HomeMaterialSettings) -> Unit,
     back: () -> Unit,
-) = AppPage(tr("Dock 栏", "Dock 栏"), back, restartScopes = setOf(ScopeApplication.DESKTOP)) { padding, scroll ->
+) = AppPage(tr("Dock 栏", "Dock 栏"), back, restartScopes = homeLauncherRestartScopes(LocalContext.current)) { padding, scroll ->
     AppList(padding, scroll) {
         item {
             Group(tr("Dock 栏", "Dock 栏")) {
@@ -5175,7 +5201,7 @@ private fun DesktopIconsAndMaterialPage(
     updateHomeMaterial: ((HomeMaterialSettings) -> HomeMaterialSettings) -> Unit,
     openPage: (PageId) -> Unit,
     back: () -> Unit,
-) = AppPage(tr("desktopIconsAndMaterialTitle", "图标与材质"), back, restartScopes = setOf(ScopeApplication.DESKTOP)) { padding, scroll ->
+) = AppPage(tr("desktopIconsAndMaterialTitle", "图标与材质"), back, restartScopes = homeLauncherRestartScopes(LocalContext.current)) { padding, scroll ->
     AppList(padding, scroll) {
         item {
             Group(tr("桌面材质", "桌面材质")) {
@@ -5205,7 +5231,7 @@ private fun DesktopIconsAndMaterialPage(
 private fun DesktopLaunchAnimationPage(
     openPage: (PageId) -> Unit,
     back: () -> Unit,
-) = AppPage(tr("desktopLaunchAnimationTitle", "应用启动动画"), back, restartScopes = setOf(ScopeApplication.DESKTOP)) { padding, scroll ->
+) = AppPage(tr("desktopLaunchAnimationTitle", "应用启动动画"), back, restartScopes = homeLauncherRestartScopes(LocalContext.current)) { padding, scroll ->
     AppList(padding, scroll) {
         item {
             Group(tr("homeLaunchMotionGroup", "应用启动与返回动效")) {
@@ -5223,7 +5249,7 @@ private fun DesktopRecentsPage(
     homeRecentsSettings: HomeRecentsSettings,
     updateHomeRecents: ((HomeRecentsSettings) -> HomeRecentsSettings) -> Unit,
     back: () -> Unit,
-) = AppPage(tr("多任务", "多任务"), back, restartScopes = setOf(ScopeApplication.DESKTOP)) { padding, scroll ->
+) = AppPage(tr("多任务", "多任务"), back, restartScopes = homeLauncherRestartScopes(LocalContext.current)) { padding, scroll ->
     AppList(padding, scroll) {
         item {
             Group(tr("多任务", "多任务")) {
@@ -5294,7 +5320,7 @@ private fun HomeGlassMaterialControls(dock: Boolean) {
 }
 
 @Composable
-private fun HomeMaterialPage(back: () -> Unit) = AppPage(tr("桌面材质调整", "桌面材质调整"), back, restartScopes = setOf(ScopeApplication.DESKTOP)) { padding, scroll ->
+private fun HomeMaterialPage(back: () -> Unit) = AppPage(tr("桌面材质调整", "桌面材质调整"), back, restartScopes = homeLauncherRestartScopes(LocalContext.current)) { padding, scroll ->
     AppList(padding, scroll) {
         item {
             Group(tr("柔光玻璃", "柔光玻璃")) {

@@ -120,8 +120,8 @@ std::map<std::string, std::optional<std::pair<uint64_t, uint64_t>>> zip_cache;
 std::optional<std::span<const std::byte>> read_blob(std::array<std::byte, 768> &buffer, std::streamsize &size) {
     // Launcher UID can read its own atomically published file. Resolve the active
     // Android user from UID; never depend on root access inside the launcher.
-    const std::string path = "/data/user/" + std::to_string(getuid() / 100000)
-        + "/com.miui.home/files/hyperpatch.bin";
+    const std::string path = hc_launcher_file_path("hyperpatch.bin");
+    if (path.empty()) return {};
     std::ifstream file(path, std::ios::binary);
     if (!file) return {};
     file.read(reinterpret_cast<char *>(buffer.data()), buffer.size());

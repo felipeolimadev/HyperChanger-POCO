@@ -76,7 +76,7 @@ std::string find_solidified_apk_path() {
     for (const auto &entry : entries) {
         const std::string_view stripped = nhk::strip_deleted(entry.path);
         if (!stripped.ends_with(".apk")) continue;
-        if (stripped.find("/com.miui.home") == std::string_view::npos) continue;
+        if (!hc_launcher_apk_path_matches(stripped)) continue;
         const std::string candidate(stripped);
         if (nhk::zip_stored_entry(candidate, "assets/hc_home/solidified").has_value()
             || nhk::zip_stored_entry(candidate, "assets/hc_home/hyperpatch.bin").has_value()) {
@@ -130,14 +130,7 @@ void discover_companion_libs_locked() {
     }
 }
 
-bool launcher() {
-    char name[128]{};
-    FILE *file = std::fopen("/proc/self/cmdline", "r");
-    if (file == nullptr) return false;
-    const size_t size = std::fread(name, 1, sizeof(name) - 1, file);
-    std::fclose(file);
-    return size > 0 && std::string_view(name) == "com.miui.home";
-}
+bool launcher() { return hc_is_launcher_process(); }
 
 bool spawner() {
     char path[128]{};
@@ -159,7 +152,11 @@ void seed_solidified_assets_if_missing() {
     if (!solidified_mode.load(std::memory_order_acquire) || getuid() < 10000) return;
     if (assets_seeded.exchange(true, std::memory_order_acq_rel)) return;
 
-    const std::string files_dir = "/data/user/" + std::to_string(getuid() / 100000) + "/com.miui.home/files";
+    const std::string files_dir = hc_launcher_files_dir();
+    if (files_dir.empty()) {
+        assets_seeded.store(false, std::memory_order_release);
+        return;
+    }
     const std::string apk_path = find_solidified_apk_path();
     if (apk_path.empty()) {
         assets_seeded.store(false, std::memory_order_release);
@@ -229,6 +226,11 @@ void start_in_child() {
         ? (getuid() >= 10000)
         : (launcher() && (!spawner() || getpid() != entry_pid || getuid() >= 10000));
     if (is_launcher_proc) {
+        if (hc_is_poco_launcher() && !hc_poco_native_hooks_enabled()) {
+            __android_log_print(ANDROID_LOG_INFO, "HyperChangerFolder",
+                "POCO profile detected; Rust/Dart AOT hooks remain gated pending 8.01.03.344 signature audit");
+            return;
+        }
         seed_solidified_assets_if_missing();
         if (!hc_native_features_allowed()) return;
         start_folder_spacing();
@@ -239,7 +241,7 @@ void start_in_child() {
 
 void process_name(const char *name) {
     if (original_name != nullptr) original_name(name);
-    if (name != nullptr && std::string_view(name) == "com.miui.home") start_in_child();
+    if (hc_launcher_package_for_name(name) != nullptr) start_in_child();
 }
 
 int property_get(const char *name, char *value) {
@@ -263,6 +265,7 @@ void on_libapp_ready(const char *name, void *handle) {
         ? (getuid() >= 10000)
         : (launcher() && getuid() >= 10000);
     if (!active_launcher) return;
+    if (hc_is_poco_launcher() && !hc_poco_native_hooks_enabled()) return;
     note_widget_library(name, handle);
     start_in_child();
     if (name != nullptr && std::string_view(name).ends_with("libapp.so") && hc_native_features_allowed()) {
@@ -486,7 +489,7 @@ int got_hook_phdr_cb(struct dl_phdr_info *info, size_t, void *) {
         || name.find("libhyperpatch") != std::string_view::npos) {
         return 0;
     }
-    const bool is_target = name.find("com.miui.home") != std::string_view::npos
+    const bool is_target = hc_launcher_apk_path_matches(name)
         || name.ends_with("libapp_launcher.so")
         || name.ends_with("libflutter.so");
     if (!is_target) return 0;
@@ -604,7 +607,7 @@ void init_standalone_shadowhook() {
 }
 
 [[gnu::constructor]] void on_hyperchanger_folder_loaded() {
-    // Do not require /proc/self/cmdline == "com.miui.home" here: hyos_spawner can
+    // Do not require the final launcher process name here: hyos_spawner can
     // dlopen libapp_launcher.so before setprogname() updates cmdline.
     if (getuid() < 10000) return;
     Dl_info dli{};
@@ -612,11 +615,13 @@ void init_standalone_shadowhook() {
         dli.dli_fname == nullptr) {
         return;
     }
-    // Auto-init only when loaded from com.miui.home's own solidified APK/lib directory,
-    // never when injected from HyperChanger's APK by LSPosed (which calls native_init).
-    if (std::string_view(dli.dli_fname).find("com.miui.home") == std::string_view::npos) {
-        return;
-    }
+    // Auto-init only when loaded from a supported launcher's own solidified APK/lib
+    // directory, never when injected from HyperChanger's APK by LSPosed.
+    const std::string_view loaded_path(dli.dli_fname);
+    if (!hc_launcher_apk_path_matches(loaded_path)) return;
+    // The library may load before setprogname updates /proc/self/cmdline; use its
+    // owning APK path for the solidification safety gate, not process-name inference.
+    if (hc_launcher_apk_path_is_poco(loaded_path) && !hc_poco_solidification_enabled()) return;
     solidified_mode.store(true, std::memory_order_release);
     init_standalone_shadowhook();
 }
@@ -624,7 +629,9 @@ void init_standalone_shadowhook() {
 
 void ensure_companion_libs_initialized() {
     if (!solidified_mode.load(std::memory_order_acquire)) return;
-    if (getuid() < 10000 || !launcher() || !hc_native_features_allowed()) return;
+    if (getuid() < 10000 || !launcher() ||
+        (hc_is_poco_launcher() && !hc_poco_native_hooks_enabled()) ||
+        !hc_native_features_allowed()) return;
     if (companion_init_active.exchange(true, std::memory_order_acq_rel)) return;
     struct Guard {
         std::atomic<bool> &flag;
@@ -666,6 +673,11 @@ void ensure_companion_libs_initialized() {
 extern "C" [[gnu::visibility("default")]] [[gnu::used]]
 Loaded native_init(const NativeApiEntries *api) {
     if (api == nullptr || api->hook_func == nullptr) return nullptr;
+    if (launcher() && hc_is_poco_launcher() && !hc_poco_native_hooks_enabled()) {
+        __android_log_print(ANDROID_LOG_INFO, "HyperChangerFolder",
+            "POCO profile detected in native_init; no native hooks registered pending signature audit");
+        return nullptr;
+    }
     entry_pid = getpid();
     reveal_hook = api->hook_func;
     initialize_widget_backend(api->hook_func);
