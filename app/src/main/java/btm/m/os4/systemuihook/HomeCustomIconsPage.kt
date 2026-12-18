@@ -109,11 +109,11 @@ internal fun HomeCustomIconsPage(
     )
     val canApplyCustomIcons = activeLauncherProfile == HomeLauncherProfile.XIAOMI_SYSTEM
     val service by HookApplication.service.collectAsStateWithLifecycle()
-    val store = remember(context) { HomeCustomIconSettingsStore(context) }
+    val store = remember(context, activeLauncherProfile) { HomeCustomIconSettingsStore(context) }
     val scope = rememberCoroutineScope()
     val desktopChanged = onDesktopChanged
 
-    var settings by remember { mutableStateOf(store.settings) }
+    var settings by remember(store) { mutableStateOf(store.settings) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     var progressText by remember { mutableStateOf<String?>(null) }

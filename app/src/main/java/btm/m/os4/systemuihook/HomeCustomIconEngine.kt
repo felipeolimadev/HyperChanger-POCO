@@ -993,7 +993,13 @@ internal object HomeCustomIconEngine {
         restartLauncher: Boolean,
         launcherPackage: String = HomeLauncherProfile.XIAOMI_SYSTEM.packageName,
     ) {
-        check(launcherPackage == HomeLauncherProfile.XIAOMI_SYSTEM.packageName) {
+        val activePackage = activeHomeLauncherProfile(
+            context.getSharedPreferences(REMOTE_PREFERENCE_GROUP, Context.MODE_PRIVATE),
+        ).packageName
+        check(
+            activePackage == HomeLauncherProfile.XIAOMI_SYSTEM.packageName &&
+                launcherPackage == activePackage,
+        ) {
             "The MIUI theme icon archive is system-wide; per-launcher POCO icon isolation is not available yet."
         }
         ensureRootAvailable()

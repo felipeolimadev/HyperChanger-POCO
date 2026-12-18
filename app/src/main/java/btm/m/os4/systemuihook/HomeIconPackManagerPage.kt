@@ -64,16 +64,19 @@ private data class IconPackPreviewItem(
 @Composable
 internal fun HomeIconPackManagerPage(back: () -> Unit) {
     val context = LocalContext.current
+    val activeLauncherProfile = activeHomeLauncherProfile(
+        context.getSharedPreferences(REMOTE_PREFERENCE_GROUP, Context.MODE_PRIVATE),
+    )
     val service by HookApplication.service.collectAsStateWithLifecycle()
-    val store = remember(context) { HomeCustomIconSettingsStore(context) }
+    val store = remember(context, activeLauncherProfile) { HomeCustomIconSettingsStore(context) }
     val scope = rememberCoroutineScope()
 
-    var settings by remember { mutableStateOf(store.settings) }
+    var settings by remember(store) { mutableStateOf(store.settings) }
     var installedPacks by remember { mutableStateOf<List<InstalledIconPack>>(emptyList()) }
     var packsLoaded by remember { mutableStateOf(false) }
     var launchableApps by remember { mutableStateOf<List<HomeLaunchableApp>>(emptyList()) }
     var appsLoaded by remember { mutableStateOf(false) }
-    var viewingPackPkg by rememberSaveable { mutableStateOf(store.settings.iconPackPackage) }
+    var viewingPackPkg by rememberSaveable(store) { mutableStateOf(store.settings.iconPackPackage) }
     var catalog by remember { mutableStateOf<IconPackCatalog?>(null) }
     var catalogLoading by remember { mutableStateOf(false) }
 
