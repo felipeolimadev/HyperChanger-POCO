@@ -698,10 +698,13 @@ internal object HomeCustomIconEngine {
         settings: HomeCustomIconSettings,
         onProgress: (done: Int, total: Int) -> Unit,
     ): HomeCustomIconsApplyResult {
-        ensureRootAvailable()
         val launcherPackage = activeHomeLauncherProfile(
             context.getSharedPreferences(REMOTE_PREFERENCE_GROUP, Context.MODE_PRIVATE),
         ).packageName
+        check(launcherPackage == HomeLauncherProfile.XIAOMI_SYSTEM.packageName) {
+            "The MIUI theme icon archive is system-wide; per-launcher POCO icon isolation is not available yet."
+        }
+        ensureRootAvailable()
 
         val catalogCache = HashMap<String, IconPackCatalog?>()
         fun catalogFor(packPkg: String): IconPackCatalog? {
@@ -990,6 +993,9 @@ internal object HomeCustomIconEngine {
         restartLauncher: Boolean,
         launcherPackage: String = HomeLauncherProfile.XIAOMI_SYSTEM.packageName,
     ) {
+        check(launcherPackage == HomeLauncherProfile.XIAOMI_SYSTEM.packageName) {
+            "The MIUI theme icon archive is system-wide; per-launcher POCO icon isolation is not available yet."
+        }
         ensureRootAvailable()
         val script = buildString {
             append("set -e; ")

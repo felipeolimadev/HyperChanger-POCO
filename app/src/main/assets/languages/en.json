@@ -2962,7 +2962,8 @@
     "home_launcher_profile_use_poco": "Use POCO Launcher profile",
     "home_launcher_profile_poco_summary": "Settings are isolated for com.mi.android.globallauncher and use the same LSPosed hook pipeline. Each native/Rust/Dart patch activates only after its signature is validated. Solidification is not supported.",
     "home_launcher_profile_miui_summary": "Changes are applied to Xiaomi System Launcher (com.miui.home).",
-    "home_solidify_disabled_test_build": "Solidification is disabled in this first test build. The launcher APK will not be modified or replaced."
+    "home_solidify_disabled_test_build": "Solidification is disabled in this first test build. The launcher APK will not be modified or replaced.",
+    "home_custom_icons_global_archive_warning": "The MIUI theme icon archive is system-wide. Applying or restoring it from the POCO profile could also change Xiaomi System Launcher, so these actions are disabled until per-launcher isolation is implemented."
   },
   "Xiaomi 18 Pro 系列 AI 背屏": "Xiaomi 18 Pro Series AI Rear Screen",
   "解锁 AI 功能": "Unlock AI features",

@@ -2962,7 +2962,8 @@
     "home_launcher_profile_use_poco": "POCO Launcher プロファイルを使用",
     "home_launcher_profile_poco_summary": "com.mi.android.globallauncher 用の設定は個別に保存され、Xiaomi と同じ LSPosed フック経路を使用します。ネイティブ/Rust/Dart の各パッチは署名検証後にのみ有効になります。固化には対応しません。",
     "home_launcher_profile_miui_summary": "変更は Xiaomi System Launcher (com.miui.home) に適用されます。",
-    "home_solidify_disabled_test_build": "初回テストビルドでは固化機能を無効にしています。ランチャー APK の変更や置き換えは行いません。"
+    "home_solidify_disabled_test_build": "初回テストビルドでは固化機能を無効にしています。ランチャー APK の変更や置き換えは行いません。",
+    "home_custom_icons_global_archive_warning": "MIUI のテーマアイコンアーカイブはシステム全体で共有されます。POCO プロファイルから適用/復元すると Xiaomi System Launcher にも影響する可能性があるため、ランチャーごとの分離が実装されるまで操作を無効にしています。"
   },
   "Xiaomi 18 Pro 系列 AI 背屏": "Xiaomi 18 Pro シリーズ AI 背面画面",
   "解锁 AI 功能": "AI 機能を解放",

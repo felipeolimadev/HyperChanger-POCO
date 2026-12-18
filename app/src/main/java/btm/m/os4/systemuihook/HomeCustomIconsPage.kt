@@ -104,6 +104,10 @@ internal fun HomeCustomIconsPage(
     back: () -> Unit,
 ) {
     val context = LocalContext.current
+    val activeLauncherProfile = activeHomeLauncherProfile(
+        context.getSharedPreferences(REMOTE_PREFERENCE_GROUP, Context.MODE_PRIVATE),
+    )
+    val canApplyCustomIcons = activeLauncherProfile == HomeLauncherProfile.XIAOMI_SYSTEM
     val service by HookApplication.service.collectAsStateWithLifecycle()
     val store = remember(context) { HomeCustomIconSettingsStore(context) }
     val scope = rememberCoroutineScope()
@@ -280,7 +284,7 @@ internal fun HomeCustomIconsPage(
     }
 
     fun runApply() {
-        if (busy) return
+        if (busy || !canApplyCustomIcons) return
         scope.launch {
             busy = true
             progressText = tr("home_custom_icons_preparing", "正在准备图标资源...")
@@ -321,7 +325,7 @@ internal fun HomeCustomIconsPage(
     }
 
     fun runRestore() {
-        if (busy) return
+        if (busy || !canApplyCustomIcons) return
         scope.launch {
             busy = true
             progressText = tr("home_custom_icons_restoring", "正在恢复系统默认图标...")
@@ -377,6 +381,7 @@ internal fun HomeCustomIconsPage(
                             settings = settings,
                             activePackIcon = activePackIcon,
                             busy = busy,
+                            canApply = canApplyCustomIcons,
                             progressText = progressText,
                             onApply = ::runApply,
                             onRestore = { confirmRestore = true },
@@ -929,8 +934,8 @@ internal fun HomeCustomIconsPage(
                             ArrowPreference(
                                 title = tr("home_custom_icons_restore", "恢复系统图标"),
                                 summary = tr("home_custom_icons_restore_summary", "还原应用自定义图标前的备份或移除自定义主题图标包"),
-                                enabled = !busy,
-                                onClick = { confirmRestore = true },
+                                enabled = !busy && canApplyCustomIcons,
+                                onClick = { if (canApplyCustomIcons) confirmRestore = true },
                             )
                         }
                     }
@@ -1031,7 +1036,7 @@ internal fun HomeCustomIconsPage(
                     runRestore()
                 },
                 modifier = Modifier.weight(1f),
-                enabled = !busy,
+                enabled = !busy && canApplyCustomIcons,
                 colors = ButtonDefaults.buttonColorsPrimary(),
             ) { Text(tr("确认", "确认")) }
         }
@@ -1084,6 +1089,7 @@ private fun HomeCustomIconsStatusCard(
     settings: HomeCustomIconSettings,
     activePackIcon: Bitmap?,
     busy: Boolean,
+    canApply: Boolean,
     progressText: String?,
     onApply: () -> Unit,
     onRestore: () -> Unit,
@@ -1150,6 +1156,16 @@ private fun HomeCustomIconsStatusCard(
                     )
                 }
             }
+            if (!canApply) {
+                Text(
+                    tr(
+                        "home_custom_icons_global_archive_warning",
+                        "The MIUI theme icon archive is system-wide. Applying or restoring it from the POCO profile could also change Xiaomi System Launcher, so these actions are disabled until per-launcher isolation is implemented.",
+                    ),
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1157,7 +1173,7 @@ private fun HomeCustomIconsStatusCard(
                 GlassDialogButton(
                     onClick = onApply,
                     modifier = Modifier.weight(1f),
-                    enabled = !busy,
+                    enabled = !busy && canApply,
                     colors = ButtonDefaults.buttonColorsPrimary(),
                 ) {
                     Text(
@@ -1168,7 +1184,7 @@ private fun HomeCustomIconsStatusCard(
                 GlassDialogButton(
                     onClick = onRestore,
                     modifier = Modifier.weight(0.85f),
-                    enabled = !busy,
+                    enabled = !busy && canApply,
                 ) {
                     Text(tr("home_custom_icons_restore", "恢复系统图标"))
                 }

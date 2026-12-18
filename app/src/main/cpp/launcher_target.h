@@ -67,7 +67,7 @@ inline bool hc_launcher_apk_path_is_poco(std::string_view path) {
 }
 
 // Use the same LSPosed native resolver pipeline as Xiaomi. Individual
-// Dart/Rust/blur targets remain fail-closed behind their own signature checks.
-// Never use Xiaomi RVAs as a POCO fallback.
+// Dart/Rust/blur targets remain fail-closed behind exact signatures, uniqueness
+// and live-preimage checks. Never use Xiaomi RVAs as a POCO fallback.
 inline constexpr bool hc_poco_native_hooks_enabled() { return true; }
 inline constexpr bool hc_poco_solidification_enabled() { return false; }
